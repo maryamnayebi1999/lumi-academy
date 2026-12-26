@@ -1,7 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Gamepad2, HelpCircle, RotateCcw, Sparkles, Trash2, Volume2 } from 'lucide-react';
+import {
+  Gamepad2,
+  HelpCircle,
+  Orbit,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+  Volume2,
+} from 'lucide-react';
 import { del, put, putMany, uid, useStore } from '../db/db';
-import { SYSTEMS } from '../data/galaxy';
+import { normalizeSystemId, sysById, SYSTEMS } from '../data/galaxy';
+import { resolveLessonImage } from '../data/seedContent';
 import { useI18n } from '../i18n';
 import { newSM2, review } from '../lib/sm2';
 import { today } from '../lib/util';
@@ -30,7 +39,7 @@ export default function FlashcardsPage({ system = '', sub = '' }: { system?: str
   const [genErr, setGenErr] = useState('');
 
   const scoped = useMemo(() => {
-    const base = cards.filter((c: any) => !f || c.system === f);
+    const base = cards.filter((c: any) => !f || normalizeSystemId(c.system) === f);
     const exact = sub ? base.filter((c: any) => c.sub === sub) : base;
     return exact.length > 0 ? exact : base;
   }, [cards, f, sub]);
@@ -43,8 +52,24 @@ export default function FlashcardsPage({ system = '', sub = '' }: { system?: str
   const masteredCount = useMemo(() => scoped.filter((c: any) => (c.interval || 0) >= 6).length, [scoped]);
   const learningCount = useMemo(() => scoped.filter((c: any) => (c.reps || 0) > 0 && (c.interval || 0) < 6).length, [scoped]);
   const newCount = scoped.length - masteredCount - learningCount;
+  const masteryPct = scoped.length > 0 ? Math.round((masteredCount / scoped.length) * 100) : 0;
 
   const cur: any = mode === 'cram' ? scoped[cramIdx % Math.max(1, scoped.length)] : dueList[0];
+  const curSys = sysById(cur?.system || f || system || 'medicine');
+  const curHue = curSys?.glow || '#bfa4ff';
+  const curThumb = cur ? resolveLessonImage(cur.system || 'medicine', cur.sub, `${cur.tag || ''} ${cur.front}`) : '';
+
+  const previewIntervals = useMemo(() => {
+    if (!cur) return { 1: '—', 3: '—', 4: '—', 5: '—' };
+    const snap = { ease: cur.ease || 2.5, interval: cur.interval || 0, reps: cur.reps || 0, due: cur.due || today() };
+    const fmt = (d: number) => (d <= 0 ? (fa ? 'فوری' : 'Now') : fa ? `${d} روز` : `${d}d`);
+    return {
+      1: fmt(review(snap, 1).interval),
+      3: fmt(review(snap, 3).interval),
+      4: fmt(review(snap, 4).interval),
+      5: fmt(review(snap, 5).interval),
+    };
+  }, [cur, fa]);
 
   const grade = async (q: 1 | 3 | 4 | 5) => {
     if (!cur) return;
@@ -79,7 +104,7 @@ export default function FlashcardsPage({ system = '', sub = '' }: { system?: str
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = fa ? 'fa-IR' : 'en-US';
+    u.lang = /[آ-ی]/.test(text) ? 'fa-IR' : 'en-US';
     window.speechSynthesis.speak(u);
   };
 
@@ -135,8 +160,12 @@ export default function FlashcardsPage({ system = '', sub = '' }: { system?: str
     }
   };
 
+  const orbitR = 34;
+  const orbitC = 2 * Math.PI * orbitR;
+  const orbitDash = orbitC * (1 - masteryPct / 100);
+
   return (
-    <div>
+    <div className="flash-cosmic-wrap" style={{ ['--card-hue' as any]: curHue }}>
       {!system && (
         <div className="row">
           <button className={'chip' + (!f ? ' on' : '')} onClick={() => setF('')}>{t('all')}</button>
@@ -146,27 +175,49 @@ export default function FlashcardsPage({ system = '', sub = '' }: { system?: str
         </div>
       )}
 
-      <div className="flash-stats">
-        <div><small>{t('due')}</small><b>{dueList.length}</b></div>
-        <div><small>{fa ? 'جدید' : 'New'}</small><b>{newCount}</b></div>
-        <div><small>{fa ? 'در حال یادگیری' : 'Learning'}</small><b>{learningCount}</b></div>
-        <div><small>{fa ? 'تسلط کامل' : 'Mastered'}</small><b className="ok">{masteredCount}</b></div>
+      {/* Celestial Galactic Deck Overview */}
+      <div className="flash-galaxy-header">
+        <div className="flash-orbit-gauge">
+          <svg viewBox="0 0 88 88" aria-hidden>
+            <circle cx="44" cy="44" r={orbitR} className="flash-orbit-track" />
+            <circle
+              cx="44"
+              cy="44"
+              r={orbitR}
+              className="flash-orbit-progress"
+              strokeDasharray={orbitC}
+              strokeDashoffset={orbitDash}
+            />
+          </svg>
+          <div className="flash-orbit-val">
+            <b className="tabular">{masteryPct}%</b>
+            <small>{fa ? 'تسلط' : 'Mastery'}</small>
+          </div>
+        </div>
+
+        <div className="flash-stats-cosmic">
+          <div><small>{t('due')}</small><b className="tabular">{dueList.length}</b></div>
+          <div><small>{fa ? 'جدید' : 'New'}</small><b className="tabular">{newCount}</b></div>
+          <div><small>{fa ? 'در حال مرور' : 'Learning'}</small><b className="tabular">{learningCount}</b></div>
+          <div><small>{fa ? 'تسلط بلندمدت' : 'Mastered'}</small><b className="tabular ok">{masteredCount}</b></div>
+        </div>
       </div>
 
       <div className="row between" style={{ marginTop: 10 }}>
         <div className="row" style={{ margin: 0 }}>
           <button className={'chip' + (mode === 'review' ? ' on' : '')} onClick={() => { setMode('review'); setShow(false); }}>
-            {fa ? 'مرور هوشمند (SM-2)' : 'Smart Review'}
+            <Orbit size={13} style={{ display: 'inline', verticalAlign: 'middle', marginInlineEnd: 4 }} />
+            {fa ? 'مدار مرور هوشمند (SM-2)' : 'Smart Orbit (SM-2)'}
           </button>
           <button className={'chip' + (mode === 'cram' ? ' on' : '')} onClick={() => { setMode('cram'); setShow(false); }}>
             {fa ? 'مرور آزاد همه کارت‌ها' : 'Cram All'}
           </button>
           <button className={'chip' + (mode === 'match' ? ' on' : '')} onClick={() => setMode('match')}>
             <Gamepad2 size={13} style={{ display: 'inline', verticalAlign: 'middle', marginInlineEnd: 4 }} />
-            {fa ? 'بازی تطبیق' : 'Match Game'}
+            {fa ? 'بازی تطبیق کهکشانی' : 'Cosmic Match Game'}
           </button>
         </div>
-        <span className="muted sm">{fa ? 'میانبر: Space چرخش · 1-4 امتیاز' : 'Space: flip · 1-4: grade'}</span>
+        <span className="muted sm">{fa ? 'میانبر: Space چرخش · ۱ تا ۴ امتیاز' : 'Space: flip · 1–4: grade'}</span>
       </div>
 
       {mode === 'match' ? (
@@ -176,41 +227,72 @@ export default function FlashcardsPage({ system = '', sub = '' }: { system?: str
           <div className="flash-3d-scene" onClick={() => cur && setShow((v) => !v)}>
             {cur ? (
               <div className={'flash-3d-card' + (show ? ' flipped' : '')}>
-                <div className="flash-face flash-front glass-in">
-                  {cur.tag && <span className="flash-tag">{cur.tag}</span>}
+                <div className="flash-face flash-face-cosmic flash-front">
+                  <div className="flash-cosmic-top">
+                    <span className="flash-planet-id">
+                      <i style={{ background: curHue }} />
+                      {curSys?.[lang] || 'LUMI'} {cur.tag ? `· ${cur.tag}` : ''}
+                    </span>
+                    <span className="sm muted">
+                      {fa ? 'روی کارت · کلیک یا Space' : 'Front · Click or Space'}
+                    </span>
+                  </div>
+
+                  {curThumb && (
+                    <div className="flash-mini-visual">
+                      <img src={curThumb} alt="" referrerPolicy="no-referrer" />
+                    </div>
+                  )}
+
                   <div className="flash-text" dir="auto">{cur.front}</div>
+
                   {showHint && cur.hint && (
                     <div className="flash-hint" dir="auto">{fa ? 'سرنخ: ' : 'Hint: '}{cur.hint}</div>
                   )}
-                  <div className="row center" onClick={(e) => e.stopPropagation()}>
+
+                  <div className="row center" style={{ marginTop: 'auto', marginBottom: 0 }} onClick={(e) => e.stopPropagation()}>
                     {cur.hint && (
-                      <button className="btn sm" onClick={() => setShowHint((h) => !h)}>
-                        <HelpCircle size={14} /> {fa ? 'سرنخ' : 'Hint'}
+                      <button type="button" className="btn sm" onClick={() => setShowHint((h) => !h)}>
+                        <HelpCircle size={14} /> {fa ? 'نمایش سرنخ' : 'Hint'}
                       </button>
                     )}
-                    <button className="btn sm" onClick={() => speakCard(cur.front)} aria-label="Speak card front">
-                      <Volume2 size={14} />
+                    <button type="button" className="btn sm" onClick={() => speakCard(cur.front)} aria-label="Speak card front">
+                      <Volume2 size={14} /> {fa ? 'تلفظ' : 'Audio'}
                     </button>
                   </div>
                 </div>
-                <div className="flash-face flash-back-3d card-in">
+
+                <div className="flash-face flash-face-cosmic flash-back-3d">
+                  <div className="flash-cosmic-top">
+                    <span className="flash-planet-id">
+                      <i style={{ background: curHue }} />
+                      {fa ? 'پاسخ و تثبیت حافظه' : 'Answer & Memory Anchor'}
+                    </span>
+                    <span className="sm muted">SM-2 · {(cur.interval || 0)}d</span>
+                  </div>
+
                   <div className="flash-text" dir="auto">{cur.back}</div>
+
                   {cur.mnemonic && (
                     <div className="flash-mnemonic" dir="auto">
-                      <small>{fa ? 'رمز حافظه:' : 'Mnemonic:'}</small> {cur.mnemonic}
+                      <small>{fa ? 'کریستال رمز حافظه:' : 'Memory Anchor:'}</small> {cur.mnemonic}
                     </div>
                   )}
                   {cur.example && (
-                    <div className="muted sm" dir="auto">{fa ? 'مثال: ' : 'Example: '}{cur.example}</div>
+                    <div className="muted sm" dir="auto" style={{ maxWidth: '52ch' }}>
+                      {fa ? 'کاربرد / مثال: ' : 'Example: '}{cur.example}
+                    </div>
                   )}
-                  <div className="row center" onClick={(e) => e.stopPropagation()}>
+
+                  <div className="row center" style={{ marginTop: 'auto', marginBottom: 0 }} onClick={(e) => e.stopPropagation()}>
                     <button
+                      type="button"
                       className="btn sm"
                       onClick={() =>
                         openAIDock({
                           contextTitle: cur.front.slice(0, 40),
                           context: `Flashcard Q: ${cur.front}\nA: ${cur.back}`,
-                          prompt: fa ? 'برای این فلش‌کارت یک رمز حافظه خلاقانه و یک مثال بالینی/عملی بساز.' : 'Create a memorable mnemonic and real example for this card.',
+                          prompt: fa ? 'برای این فلش‌کارت یک رمز حافظه خلاقانه و یک مثال بالینی/عملی بساز.' : 'Create a memorable mnemonic and clinical example for this card.',
                           system: cur.system,
                           autoSend: true,
                         })
@@ -218,18 +300,19 @@ export default function FlashcardsPage({ system = '', sub = '' }: { system?: str
                     >
                       <Sparkles size={14} /> {fa ? 'رمز حافظه AI' : 'AI Mnemonic'}
                     </button>
-                    <button className="btn sm" onClick={() => speakCard(cur.back)} aria-label="Speak card back">
+                    <button type="button" className="btn sm" onClick={() => speakCard(cur.back)} aria-label="Speak card back">
                       <Volume2 size={14} />
                     </button>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="glass-in" style={{ textAlign: 'center', padding: 36 }}>
+              <div className="flash-empty-cosmos">
+                <Orbit size={36} color="#bfa4ff" />
                 <div className="muted">{scoped.length ? t('noDue') : t('empty')}</div>
                 {scoped.length > 0 && (
-                  <button className="btn primary sm" style={{ marginTop: 12 }} onClick={() => setMode('cram')}>
-                    <RotateCcw size={14} /> {fa ? 'مرور آزاد همه کارت‌ها' : 'Cram all cards'}
+                  <button className="btn primary sm" onClick={() => setMode('cram')}>
+                    <RotateCcw size={14} /> {fa ? 'شروع مرور آزاد همه کارت‌ها' : 'Cram all cards'}
                   </button>
                 )}
               </div>
@@ -238,25 +321,39 @@ export default function FlashcardsPage({ system = '', sub = '' }: { system?: str
 
           {cur && (
             show ? (
-              <div className="row center" style={{ marginTop: 12 }}>
-                <button className="btn" onClick={() => grade(1)}>1 · {t('again')}</button>
-                <button className="btn" onClick={() => grade(3)}>2 · {t('hard')}</button>
-                <button className="btn primary" onClick={() => grade(4)}>3 · {t('good')}</button>
-                <button className="btn" onClick={() => grade(5)}>4 · {t('easy')}</button>
+              <div className="flash-grade-grid">
+                <button type="button" className="flash-grade-btn g-again" onClick={() => grade(1)}>
+                  <b>1 · {t('again')}</b>
+                  <small>{previewIntervals[1]}</small>
+                </button>
+                <button type="button" className="flash-grade-btn g-hard" onClick={() => grade(3)}>
+                  <b>2 · {t('hard')}</b>
+                  <small>{previewIntervals[3]}</small>
+                </button>
+                <button type="button" className="flash-grade-btn g-good" onClick={() => grade(4)}>
+                  <b>3 · {t('good')}</b>
+                  <small>{previewIntervals[4]}</small>
+                </button>
+                <button type="button" className="flash-grade-btn g-easy" onClick={() => grade(5)}>
+                  <b>4 · {t('easy')}</b>
+                  <small>{previewIntervals[5]}</small>
+                </button>
               </div>
             ) : (
-              <div className="row center" style={{ marginTop: 12 }}>
-                <button className="btn primary" onClick={() => setShow(true)}>{t('showAnswer')}</button>
+              <div className="row center" style={{ marginTop: 14 }}>
+                <button type="button" className="btn primary" onClick={() => setShow(true)}>
+                  {t('showAnswer')}
+                </button>
               </div>
             )
           )}
         </>
       )}
 
-      <div className="ai-builder-box glass-in" style={{ marginTop: 18 }}>
+      <div className="ai-builder-box glass-in" style={{ marginTop: 20 }}>
         <strong>
           <Sparkles size={15} style={{ display: 'inline', verticalAlign: 'middle', marginInlineEnd: 6 }} />
-          {fa ? 'تولید ۸ فلش‌کارت هوشمند (با سرنخ و رمز حافظه) با AI' : 'Generate 8 Smart Flashcards with AI'}
+          {fa ? 'تولید خودکار ۸ فلش‌کارت کهکشانی (با سرنخ و رمز حافظه) توسط LUMI AI' : 'Auto-Generate 8 Cosmic Flashcards with AI'}
         </strong>
         <div className="row" style={{ marginBottom: 0 }}>
           <input
@@ -264,10 +361,10 @@ export default function FlashcardsPage({ system = '', sub = '' }: { system?: str
             style={{ flex: 1, minWidth: 200 }}
             value={genTopic}
             onChange={(e) => setGenTopic(e.target.value)}
-            placeholder={fa ? 'مبحث موردنظر برای ساخت فلش‌کارت...' : 'Topic for flashcard deck...'}
+            placeholder={fa ? 'مبحث موردنظر برای ساخت فلش‌کارت (مثلاً: داروهای شوک سپتیک، آناتومی عروقی لب)...' : 'Topic for flashcard deck...'}
           />
           <button className="btn primary" disabled={genBusy || !genTopic.trim()} onClick={generateDeck}>
-            {genBusy ? (fa ? 'در حال ساخت...' : 'Generating...') : (fa ? 'ساخت دسته کارت' : 'Generate Deck')}
+            {genBusy ? (fa ? 'در حال ساخت و ذخیره...' : 'Generating...') : (fa ? 'ساخت و ذخیره در دسته' : 'Generate & Save')}
           </button>
         </div>
         {genErr && <div className="warn" style={{ marginBottom: 0 }}>{genErr}</div>}
@@ -291,17 +388,24 @@ export default function FlashcardsPage({ system = '', sub = '' }: { system?: str
       </details>
 
       <h3>{t('nav.flashcards')} ({scoped.length})</h3>
-      <ul className="list">
-        {scoped.slice(0, 80).map((c: any) => (
-          <li key={c.id}>
-            <span dir="auto">{c.front}</span>
-            <span className="row" style={{ margin: 0 }}>
-              <small className="muted">{c.due}</small>
-              <button className="chip" onClick={() => del('cards', c.id)} aria-label="Delete flashcard"><Trash2 size={13} /></button>
-            </span>
-          </li>
-        ))}
-      </ul>
+      <div className="flash-deck-grid">
+        {scoped.slice(0, 60).map((c: any) => {
+          const cardSys = sysById(c.system || 'medicine');
+          const status = (c.interval || 0) >= 6 ? (fa ? 'مسلط' : 'Mastered') : (c.reps || 0) > 0 ? (fa ? 'در مرور' : 'Learning') : (fa ? 'جدید' : 'New');
+          return (
+            <div key={c.id} className="flash-deck-item">
+              <div className="row between" style={{ margin: 0 }}>
+                <small style={{ color: cardSys?.glow || '#bfa4ff' }}>{c.tag || cardSys?.[lang] || 'LUMI'}</small>
+                <span className="row" style={{ margin: 0 }}>
+                  <small className="muted">{status} · {c.due}</small>
+                  <button className="chip" onClick={() => del('cards', c.id)} aria-label="Delete flashcard"><Trash2 size={12} /></button>
+                </span>
+              </div>
+              <div dir="auto" style={{ fontSize: 13.5, lineHeight: 1.55 }}>{c.front}</div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

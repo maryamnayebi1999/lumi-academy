@@ -3,6 +3,16 @@ import facialAnatomyImg from '../assets/images/lesson_facial_anatomy_17982724828
 import neuralNetworkImg from '../assets/images/lesson_neural_network_1798272481683.jpg';
 import reactArchImg from '../assets/images/lesson_react_architecture_1798272482666.jpg';
 import researchPicoImg from '../assets/images/lesson_research_pico_1798272483665.jpg';
+import biomedicalStemImg from '../assets/images/lesson_biomedical_stemcells_1798274952665.jpg';
+import clinicalEmergencyImg from '../assets/images/lesson_clinical_emergency_1798274951749.jpg';
+import labTechniquesImg from '../assets/images/lesson_lab_techniques_1798274954025.jpg';
+import englishAcademicImg from '../assets/images/lesson_english_academic_1798274954109.jpg';
+import spanishMedicalImg from '../assets/images/lesson_spanish_medical_1798274953790.jpg';
+import eduFacialVascularImg from '../assets/images/edu_facial_vascular_atlas_1798284464658.jpg';
+import eduDiabetesCardiorenalImg from '../assets/images/edu_diabetes_cardiorenal_1798284466410.jpg';
+import eduSepticShockImg from '../assets/images/edu_septic_shock_microcirculation_1798284467626.jpg';
+import eduHyaluronicSkinImg from '../assets/images/edu_hyaluronic_rheology_skin_1798284467197.jpg';
+import eduMedicalAiImg from '../assets/images/edu_medical_ai_pipeline_1798284468121.jpg';
 import { MindMapNode } from '../lib/learning';
 import { newSM2 } from '../lib/sm2';
 import { today } from '../lib/util';
@@ -40,13 +50,36 @@ export interface DecisionQuest {
 }
 
 export const SUBJECT_IMAGES: Record<string, string> = {
-  medicine: cardiologyImg,
+  medicine: clinicalEmergencyImg,
+  cardiology: cardiologyImg,
   aesthetic: facialAnatomyImg,
+  biomedical: biomedicalStemImg,
   programming: reactArchImg,
   ai: neuralNetworkImg,
-  research: researchPicoImg,
-  language: researchPicoImg,
+  research: labTechniquesImg,
+  language: englishAcademicImg,
+  english: englishAcademicImg,
+  spanish: spanishMedicalImg,
+  career: englishAcademicImg,
 };
+
+export function resolveLessonImage(system: string, sub?: string, topic?: string): string {
+  const txt = `${sub || ''} ${topic || ''}`.toLowerCase();
+  if (/sepsis|septic|shock|burn|glycocalyx|سپسیس|شوک|سوختگی/.test(txt)) return eduSepticShockImg;
+  if (/diabet|ada|sglt2|glp-1|cardiorenal|endo|دیابت|قند|غدد/.test(txt)) return eduDiabetesCardiorenalImg;
+  if (/ecg|cardio|arrhythmia|قلب|نوار/.test(txt)) return cardiologyImg;
+  if (/rheology|booster|profhilo|jalupro|collagen|plla|رئولوژی|اسکین بوستر|هیالورونیک/.test(txt)) return eduHyaluronicSkinImg;
+  if (/vascular|occlusion|hyaluronidase|botox|filler|facial|aesthetic|فیلر|بوتاکس|عروقی|زیبایی/.test(txt)) return eduFacialVascularImg;
+  if (/lab|pcr|elisa|western|flow|ihc|culture|آزمایش|کشت/.test(txt)) return labTechniquesImg;
+  if (/stem|msc|ipsc|ecm|fibroblast|بنیادی|ترمیم پوست/.test(txt)) return biomedicalStemImg;
+  if (/scoping|prisma|pico|jbi|مرور/.test(txt)) return researchPicoImg;
+  if (/safety|hallucin|radiology|derm|medical ai|گاردریل|ایمنی/.test(txt)) return eduMedicalAiImg;
+  if (/spanish|español|اسپانیا/.test(txt)) return spanishMedicalImg;
+  if (/oet|ielts|english|academic|phd|amc|انگلیسی|دکترا/.test(txt)) return englishAcademicImg;
+  if (/python|react|pandas|code|پایتون|برنامه/.test(txt)) return reactArchImg;
+  if (/neural|llm|ai|ml|هوش/.test(txt)) return neuralNetworkImg;
+  return SUBJECT_IMAGES[system] || clinicalEmergencyImg;
+}
 
 export interface SeedLesson {
   id: string;
@@ -94,6 +127,8 @@ export const SEED_LESSONS: SeedLesson[] = [
 3. **فاصله PR (طبیعی: 120–200ms یا ۳ تا ۵ مربع کوچک):** طولانی‌تر از یک مربع بزرگ = بلوک AV.
 4. **کمپلکس QRS (طبیعی: < 120ms):** پهن شدن نشان‌دهنده BBB، ریتم بطنی یا هایپرکالمی است.
 5. **قطعه ST و موج T:** صعود ST در ۲ لید مجاور ≥ 1mm (یا معیارهای V2/V3) نیازمند ارزیابی فوری STEMI است.
+![مسیر هدایت الکتریکی قلب و امواج P-QRS-T در نوار قلب](${cardiologyImg})
+
 6. **فاصله QT اصلاح‌شده (QTc):** اگر > 500ms شود، خطر **Torsades de Pointes** بالا می‌رود.
 
 ## ۲. جدول مقایسه‌ای امواج، فواصل و هشدارهای بالینی
@@ -227,6 +262,8 @@ export const SEED_LESSONS: SeedLesson[] = [
 - **لایه ۴:** فضاهای چربی عمقی و لیگامان‌های نگهدارنده (Retaining Spaces)
 - **لایه ۵:** پریوست و استخوان (Periosteum)
 
+![اطلس ۵ لایه آناتومیک صورت و مسیر شریان‌های پرخطر زیبایی](${eduFacialVascularImg})
+
 ## ۲. جدول ایمنی و نواحی پرخطر عروقی (High-Risk Danger Zones)
 
 | ناحیه آناتومیک | شریان اصلی پرخطر | لایه/عمق حساس | عارضه احتمالی | اصل ایمنی کلیدی |
@@ -236,6 +273,8 @@ export const SEED_LESSONS: SeedLesson[] = [
 | **Nasolabial Fold** | Facial / Angular Artery | ساب‌درمال تا عمقی | نکروز پره بینی (Ala) | کانولا در سطح، یا بولوس عمقی روی استخوان در Pyriform |
 | **Temple (شقیقه)** | Superficial Temporal (STA) | فاسیای سطحی گیجگاهی | هماتوم / ایسکمی | تزریق عمقی تا روی استخوان (One up, One over) |
 | **Lips (لب)** | Superior & Inferior Labial | عمق عضله Orbicularis | کبودی / ایسکمی لب | معمولاً عمق سطحی‌تر (ساب‌موکوزال) نسبت به شریان |
+
+![میکروآناتومی لایه‌های پوست، فیبروبلاست‌ها و توزیع ژل هیالورونیک اسید بر اساس رئولوژی](${eduHyaluronicSkinImg})
 
 ## ۳. پروتکل اورژانسی انسداد عروقی (Vascular Occlusion)
 
@@ -459,6 +498,8 @@ interface LessonCardProps {
 
 ## ۳. تشخیص Overfitting و روش‌های کنترل
 
+![خط لوله چندوجهی هوش مصنوعی پزشکی و گاردریل‌های ایمنی بالینی](${eduMedicalAiImg})
+
 اگر **Training Loss** کاهش یابد ولی **Validation Loss** صعودی شود، مدل دچار بیش‌برازش شده است. راهکارها: **Dropout**، **Weight Decay (L2)**، افزایش تنوع داده (**Data Augmentation**)، و **Early Stopping**.`,
     keyPoints: [
       'بدون تابع فعال‌سازی غیرخطی، حتی ۱۰۰ لایه شبکه عصبی معادل یک رگرسیون خطی ساده است.',
@@ -528,8 +569,8 @@ interface LessonCardProps {
   },
   {
     id: 'seed-lesson-pico',
-    system: 'research',
-    sub: 'pico',
+    system: 'biomedical',
+    sub: 'exp-design',
     title: 'طراحی سؤال پژوهشی استاندارد با چارچوب PICO و انتخاب نوع مطالعه',
     description: 'فرموله‌سازی دقیق سؤال بالینی، جدول انتخاب Study Design بر اساس نوع سؤال و استراتژی جستجوی PubMed',
     difficulty: 'beginner',
@@ -541,7 +582,9 @@ interface LessonCardProps {
       'انتخاب بهترین طرح مطالعه (RCT, Cohort, Case-Control, Systematic Review)',
       'ساخت رشته جستجوی Boolean با MeSH Terms در PubMed',
     ],
-    content: `## ۱. چهار ستون PICO
+    content: `![چرخه طراحی سؤال پژوهشی PICO و جستجوی ساختاریافته شواهد](${researchPicoImg})
+
+## ۱. چهار ستون PICO
 
 | مؤلفه | توضیح دقیق | مثال بالینی | کلیدواژه Boolean |
 | :--- | :--- | :--- | :--- |
@@ -593,20 +636,22 @@ interface LessonCardProps {
   },
   {
     id: 'seed-lesson-oet',
-    system: 'language',
+    system: 'english',
     sub: 'oet',
     title: 'ارتباط بالینی در OET Medicine: همدلی، شفاف‌سازی و ساختار نامه ارجاع',
     description: 'عبارات طلایی صحبت با بیمار، جدول مقایسه ساختار Clinical Letter و تکنیک‌های نمره A/B',
     difficulty: 'intermediate',
     durationMin: 25,
-    imageUrl: researchPicoImg,
+    imageUrl: englishAcademicImg,
     imageCaption: 'چارچوب ارتباط بالینی حرفه‌ای در آزمون‌های OET و مصاحبه‌های پزشکی بین‌المللی',
     objectives: [
       'بکارگیری عبارات همدلانه (Empathic Phrases) بدون زبان ماشینی',
       'تنظیم پاراگراف‌بندی دقیق نامه ارجاع OET در ۵ گام',
       'تبدیل اصطلاحات تخصصی پزشکی به زبان ساده قابل فهم برای بیمار',
     ],
-    content: `## ۱. تبدیل اصطلاحات پزشکی به زبان ساده بیمار (Plain Language)
+    content: `![میز پژوهش و نگارش پزشکی بین‌المللی برای OET و مقالات آکادمیک](${englishAcademicImg})
+
+## ۱. تبدیل اصطلاحات پزشکی به زبان ساده بیمار (Plain Language)
 
 | اصطلاح تخصصی (Jargon) | معادل شفاف برای بیمار (Patient-Friendly) |
 | :--- | :--- |
@@ -648,6 +693,270 @@ interface LessonCardProps {
         narration: 'در OET بیمار فقط یک پرونده نیست. وقتی می‌پرسید چه نگرانی خاصی در ذهن دارد، هم نمره بالینی می‌گیرید و هم اعتماد او را جلب می‌کنید.',
         bulletPoints: ['Ideas: خودش چه حدسی می‌زند؟', 'Concerns: از چه چیزی نگران است؟', 'Expectations: انتظار چه کمکی دارد؟'],
         formulaOrKey: 'ICE Framework',
+      },
+    ],
+    done: false,
+    created: today(),
+    seeded: true,
+  },
+  {
+    id: 'seed-lesson-diabetes-ada',
+    system: 'medicine',
+    sub: 'endocrinology',
+    title: 'مدیریت عملی دیابت نوع ۲ و اورژانس‌های هایپرگلیسمیک (چارچوب ADA)',
+    description: 'تفکیک کامل درمان سرپایی (انتخاب SGLT2i/GLP-1RA بر اساس ریسک قلبی-کلیوی) از اورژانس DKA/HHS با جدول دوزها و ردفلگ‌ها',
+    difficulty: 'intermediate',
+    durationMin: 40,
+    imageUrl: clinicalEmergencyImg,
+    imageCaption: 'مانیتورینگ بالینی اورژانس و تصمیم‌گیری قلبی-متابولیک در دیابت',
+    objectives: [
+      'تفکیک دقیق مدیریت سرپایی مزمن دیابت از بحران‌های حاد DKA و HHS',
+      'انتخاب داروی خط اول/دوم بر اساس ASCVD، نارسایی قلبی (HF) و CKD',
+      'شناخت ردفلگ‌های بستری فوری، اشتباهات رایج انسولین و پایش آزمایشگاهی',
+    ],
+    content: `![محور محافظت قلبی‌کلیوی در دیابت نوع ۲: پانکراس، قلب و نفرون کلیه](${eduDiabetesCardiorenalImg})
+
+## ۱. تفکیک مدیریت سرپایی در برابر اورژانس (Outpatient vs Emergency)
+
+| معیار تصمیم‌گیری | مدیریت سرپایی (Outpatient Clinic) | مدیریت اورژانس (ED / Inpatient Crisis) |
+| :--- | :--- | :--- |
+| **تظاهر کلیدی** | قند بالا بدون کتوز/دهیدراتاسیون شدید | تهوع، استفراغ، تنفس کوسمال، تغییر سطح هوشیاری، شوک |
+| **تست‌های فوری** | HbA1c، eGFR، UACR، پروفایل لیپید | VBG/ABG، کتون سرم/ادرار، الکترولیت‌ها ($K^+$, $Na^+$ اصلاح‌شده)، آنیون گپ |
+| **اولویت اول درمان** | اصلاح سبک زندگی + متفورمین / SGLT2i / GLP-1RA | احیای مایع (NS 0.9%) ← بررسی $K^+$ ← انسولین رگولار وریدی |
+| **هدف قند خون** | HbA1c معمولاً < ۷٪ (شخصی‌سازی بر اساس سن و شکنندگی) | کاهش تدریجی گلوکز (۵۰–۷۵ mg/dL در ساعت) برای پیشگیری از ادم مغزی |
+
+![مانیتورینگ بالینی، فشار خون و ارزیابی قلبی-متابولیک در مطب و اورژانس](${clinicalEmergencyImg})
+
+## ۲. انتخاب دارو در مطب بر اساس اندام هدف (Cardiorenal Protection)
+
+- **بیماری قلبی عروقی آترواسکلروتیک (ASCVD):** ارجحیت با **GLP-1 RA** یا **SGLT2i** با منفعت اثبات‌شده قلبی.
+- **نارسایی قلبی (HFrEF / HFpEF) یا بیماری مزمن کلیه (CKD):** ارجحیت قاطع با **SGLT2 inhibitor** (با رعایت آستانه eGFR طبق برچسب رسمی دارو).
+- **اشتباه رایج اورژانس:** شروع انسولین وریدی پیش از چک کردن پتاسیم سرم! اگر $K^+ < 3.3\\text{ mEq/L}$ باشد، ابتدا پتاسیم جایگزین می‌شود و انسولین به تأخیر می‌افتد.`,
+    keyPoints: [
+      'در DKA قبل از تزریق انسولین حتماً پتاسیم سرم را بررسی کنید (اگر K < 3.3، ابتدا KCL بدهید).',
+      'در بیماران با HF یا CKD، انتخاب SGLT2i فراتر از صرفِ کاهش HbA1c و برای حفاظت اندام است.',
+    ],
+    references: [
+      'American Diabetes Association (ADA) Standards of Care in Diabetes — 2025/2026',
+      'KDIGO Clinical Practice Guideline for Diabetes Management in CKD',
+    ],
+    mindMap: {
+      id: 'ada-root',
+      label: 'مدیریت دیابت (ADA)',
+      detail: 'تفکیک سرپایی (حفاظت قلبی-کلیوی) و اورژانس (احیا و الکترولیت در DKA/HHS).',
+      color: '#5a6cf0',
+      children: [
+        { id: 'ada-out', label: 'درمان سرپایی', detail: 'تعیین هدف HbA1c، غربالگری عوارض، SGLT2i در HF/CKD و GLP-1RA در ASCVD.' },
+        { id: 'ada-er', label: 'اورژانس (DKA/HHS)', detail: 'مایع‌درمانی، چک پتاسیم قبل از انسولین، بستن آنیون گپ.' },
+        { id: 'ada-mon', label: 'پایش و ارجاع', detail: 'معاینه سالانه شبکیه، پا، UACR و ارجاع سریع در کاهش هوشیاری یا سپسیس.' },
+      ],
+    },
+    slides: [
+      {
+        title: 'صحنه ۱: اول پتاسیم، بعد انسولین!',
+        narration: 'در بحران DKA اگر پتاسیم زیر 3.3 باشد و فوراً انسولین بزنید، شیفت ناگهانی پتاسیم به داخل سلول می‌تواند آریتمی کشنده ایجاد کند.',
+        bulletPoints: ['۱. مایع نرمال سالین', '۲. چک K+ سرم', '۳. سپس انسولین وریدی'],
+        formulaOrKey: 'K+ < 3.3 → Hold Insulin!',
+        imageUrl: clinicalEmergencyImg,
+      },
+    ],
+    done: false,
+    created: today(),
+    seeded: true,
+  },
+  {
+    id: 'seed-lesson-stemcells-lab',
+    system: 'biomedical',
+    sub: 'stem-cells',
+    title: 'سلول‌های بنیادی مزانشیمی (MSCs)، ترمیم پوست و تکنیک‌های آزمایشگاهی از صفر',
+    description: 'از بیولوژی فیبروبلاست و کلاژن نوع I/III تا کار عملی در هود استریل، PCR، وسترن بلات، ELISA و فلو سایتومتری',
+    difficulty: 'beginner',
+    durationMin: 45,
+    imageUrl: biomedicalStemImg,
+    imageCaption: 'سلول‌های بنیادی مزانشیمی و بازسازی ماتریکس خارج‌سلولی (ECM) و فیبرهای کلاژن در ترمیم پوست',
+    objectives: [
+      'درک نقش پاراکرین MSCs، فیبروبلاست‌ها و نسبت کلاژن I/III در بازسازی پوست',
+      'آشنایی قدم‌به‌قدم با ایمنی آزمایشگاه، تکنیک استریل و کشت سلول از صفر',
+      'تشخیص کاربرد، کنترل مثبت/منفی و خطاهای رایج در PCR، Western Blot، ELISA و Flow Cytometry',
+    ],
+    content: `![تصویر میکروسکوپی فلورسانس از سلول‌های بنیادی مزانشیمی و رشته‌های کلاژن در ECM](${biomedicalStemImg})
+
+## ۱. چگونه MSCs و فیبروبلاست‌ها پوست را بازسازی می‌کنند؟
+
+در ترمیم زخم و زیبایی بازساختی، اثر اصلی **سلول‌های بنیادی مزانشیمی (MSCs)** نه فقط تمایز مستقیم، بلکه **پیام‌رسانی پاراکرین (Paracrine Signaling)** از طریق اگزوزوم‌ها و فاکتورهای رشد است:
+- فعال‌سازی **فیبروبلاست‌های درمال** برای سنتز متعادل **کلاژن نوع I (استحکام)** و **نوع III (انعطاف‌پذیری)**
+- تعدیل التهاب (کاهش TNF-α، افزایش TGF-β3 ضداسکار و IL-10)
+- تحریک رگ‌زایی (Angiogenesis) از طریق VEGF
+
+![میکروآناتومی بازسازی کلاژن در درم و فیبروبلاست‌های ترمیم پوست](${eduHyaluronicSkinImg})
+
+![بنچ استاندارد آزمایشگاه زیست‌پزشکی: هود استریل، میکروپیپت، PCR و فلوسایتومتری](${labTechniquesImg})
+
+## ۲. راهنمای شروع از صفر: تکنیک‌های کلیدی آزمایشگاه زیست‌پزشکی
+
+| تکنیک آزمایشگاهی | هدف اصلی (چه چیزی را می‌سنجد؟) | اصل عملکرد | کنترل ضروری | محدودیت کلیدی |
+| :--- | :--- | :--- | :--- | :--- |
+| **Cell Culture (کشت سلول)** | تکثیر و مطالعه زنده سلول‌ها | انکوباسیون در 37°C و 5% CO2 با محیط DMEM/FBS | تست مایکوپلاسما و بلانک استریل | تغییر فنوتیپ در پاساژهای بالا |
+| **qPCR / RT-PCR** | بیان ژن در سطح **mRNA** | تبدیل RNA به cDNA و تکثیر با پروب فلورسنت | ژن مرجع (GAPDH) + NTC | بیان mRNA همیشه مساوی با پروتئین نیست |
+| **Western Blot** | حضور و وزن مولکولی **پروتئین** | الکتروفورز SDS-PAGE ← انتقال ← آنتی‌بادی | Loading control (β-actin) | نیمه‌کمی و حساس به کیفیت آنتی‌بادی |
+| **ELISA** | غلظت دقیق پروتئین/سایتوکاین محلول | اتصال اختصاصی آنتی‌ژن-آنتی‌بادی + رنگ‌سنجی | منحنی استاندارد + چاهک Blank | بین ایزوفرم‌های بسیار شبیه ممکن است کراس‌واکنش بدهد |
+| **Flow Cytometry** | مارکرهای سطحی تک‌سلولی (مثل CD73/90/105) | عبور تک‌سلول از مقابل لیزر با آنتی‌بادی فلورسنت | Isotype & FMO control | نیازمند سوسپانسیون تک‌سلولی؛ حذف معماری بافت |`,
+    keyPoints: [
+      'در آزمایشگاه سلولی همیشه پیش از ورود به هود Biosafety سطح کار را با اتانول ۷۰٪ ضدعفونی کنید و هرگز روی بطری باز عبور دست ندهید.',
+      'تفاوت اصلی PCR با Western Blot: اولی سطح mRNA (ژن) و دومی حضور واقعی پروتئین را نشان می‌دهد.',
+    ],
+    references: [
+      'Dominici M. et al. Minimal criteria for defining multipotent mesenchymal stromal cells (ISCT)',
+      'Freshney’s Culture of Animal Cells: A Manual of Basic Technique',
+    ],
+    mindMap: {
+      id: 'bio-root',
+      label: 'سلول بنیادی و آزمایشگاه',
+      detail: 'پیوند بیولوژی بازسازی پوست با تکنیک‌های عملی از صفر تا انتشار مقاله.',
+      color: '#46c7b4',
+      children: [
+        { id: 'bio-ecm', label: 'ترمیم پوست و ECM', detail: 'نقش فیبروبلاست، کلاژن I/III، الاستین و فاکتورهای رشد پاراکرین MSC.' },
+        { id: 'bio-lab0', label: 'شروع از صفر آزمایشگاه', detail: 'ایمنی BSL-2، کار استریل در هود لامینار، پیپتینگ دقیق و شمارش هموسیتومتر.' },
+        { id: 'bio-assays', label: 'آزمون‌های مولکولی', detail: 'qPCR برای mRNA، وسترن و ELISA برای پروتئین، و فلوسایتومتری برای CD مارکرها.' },
+      ],
+    },
+    slides: [
+      {
+        title: 'صحنه ۱: اول تکنیک استریل، بعد آزمایش پیچیده',
+        narration: 'یک آلودگی میکروبی کوچک می‌تواند هفته‌ها کار کشت سلولی را از بین ببرد. نظم در هود زیستی پایه پژوهشگر بین‌المللی است.',
+        bulletPoints: ['اتانول ۷۰٪ قبل و بعد از کار', 'جداسازی محلول‌های استریل', 'ثبت دقیق شماره پاساژ (Passage)'],
+        formulaOrKey: 'BSL-2 · Sterile First',
+        imageUrl: labTechniquesImg,
+      },
+      {
+        title: 'صحنه ۲: mRNA یا پروتئین؟ ابزار درست را انتخاب کن',
+        narration: 'برای سنجش بیان ژن کلاژن از qPCR استفاده می‌کنیم، ولی برای اثبات ترشح واقعی پروتئین باید سراغ ELISA یا Western Blot برویم.',
+        bulletPoints: ['RNA → qPCR', 'پروتئین بافتی → Western / IHC', 'سایتوکاین محلول → ELISA'],
+        formulaOrKey: 'Central Dogma Assay Map',
+        imageUrl: biomedicalStemImg,
+      },
+    ],
+    done: false,
+    created: today(),
+    seeded: true,
+  },
+  {
+    id: 'seed-lesson-spanish-med',
+    system: 'spanish',
+    sub: 'es-medical',
+    title: 'اسپانیایی از صفر تا مطب: ساختار جملات، افعال Ser/Estar و شرح‌حال بیمار',
+    description: 'آموزش پله‌پله تلفظ، صرف افعال ضروری و عبارات کاربردی ویزیت بیمار به زبان اسپانیایی با جدول مقایسه‌ای',
+    difficulty: 'beginner',
+    durationMin: 25,
+    imageUrl: spanishMedicalImg,
+    imageCaption: 'آموزش اسپانیایی عمومی و پزشکی برای ارتباط مؤثر با بیماران و محیط‌های بین‌المللی',
+    objectives: [
+      'تشخیص تفاوت کلیدی دو فعل «بودن» در اسپانیایی: Ser در برابر Estar',
+      'پرسیدن شکایت اصلی، سابقه بیماری و علائم درد از بیمار',
+      'بکارگیری عبارات اطمینان‌بخش ساده در ویزیت سرپایی',
+    ],
+    content: `![آموزش اسپانیایی پزشکی و واژگان آناتومی بدن](${spanishMedicalImg})
+
+## ۱. جدول طلایی افعال پایه: Ser در برابر Estar
+
+| فعل | کاربرد اصلی | مثال عمومی | مثال پزشکی / بالینی |
+| :--- | :--- | :--- | :--- |
+| **Ser** (هویت/ذات پایدار) | شغل، ملیت، ویژگی پایدار | *Soy médica.* (من پزشک هستم) | *Es una condición crónica.* (بیماری مزمن است) |
+| **Estar** (حالت موقت/مکان) | وضعیت فعلی، احساس، درد، مکان | *Estoy estudiando español.* | *¿Cómo está hoy? / ¿Está estable?* (امروز چطورید؟) |
+
+## ۲. عبارات کلیدی ویزیت بیمار (Medical Spanish Starter)
+
+- **؟Qué le duele? / ¿Dónde le duele?** — کجا درد دارید؟
+- **¿Desde cuándo tiene estos síntomas?** — از چه زمانی این علائم را دارید؟
+- **¿Es alérgico/a a algún medicamento?** — به داروی خاصی حساسیت دارید؟
+- **Respire profundo, por favor.** — لطفاً نفس عمیق بکشید.`,
+    keyPoints: [
+      'برای درد گفتن معمولاً از فعل doler استفاده می‌شود: «Me duele la cabeza» (سرم درد می‌کند).',
+      'صداهای اسپانیایی تقریباً همیشه همان‌طور که نوشته می‌شوند تلفظ می‌شوند (به جز h که صامت است، مثل hospital = اوسپیتال).',
+    ],
+    references: [
+      'Instituto Cervantes — Plan Curricular (A1–B1 Foundations)',
+      'Medical Spanish Clinical Communication Phrasebook',
+    ],
+    mindMap: {
+      id: 'es-root',
+      label: 'اسپانیایی پزشکی و پایه',
+      detail: 'مسیر پله‌پله از الفبا و صرف افعال تا مکالمه مطب.',
+      color: '#e3778f',
+      children: [
+        { id: 'es-ser', label: 'Ser vs Estar', detail: 'Ser برای هویت و ذات؛ Estar برای حالت بالینی و مکان.' },
+        { id: 'es-hx', label: 'شرح‌حال بیمار', detail: '¿Dónde le duele? · ¿Desde cuándo? · Alergias.' },
+        { id: 'es-anat', label: 'واژگان آناتومی', detail: 'Corazón (قلب)، Pulmones (ریه)، Cabeza (سر)، Piel (پوست).' },
+      ],
+    },
+    slides: [
+      {
+        title: 'صحنه ۱: اول حال‌احوال، بعد سؤال بالینی',
+        narration: 'جمله «Hola, soy la doctora. ¿Cómo se siente hoy?» بلافاصله با بیمار ارتباط دوستانه و حرفه‌ای می‌سازد.',
+        bulletPoints: ['Soy médica = من پزشک هستم', '¿Qué le molesta? = چه چیزی آزارتان می‌دهد؟'],
+        formulaOrKey: 'Soy (هویت) · Estoy (حالت فعلی)',
+        imageUrl: spanishMedicalImg,
+      },
+    ],
+    done: false,
+    created: today(),
+    seeded: true,
+  },
+  {
+    id: 'seed-lesson-phd-2028',
+    system: 'career',
+    sub: 'phd-2028',
+    title: 'نقشه راه دکترای فول‌فاند ۲۰۲۸ و مسیرهای بین‌المللی پزشکی (اروپا، استرالیا، کانادا، سوئیس)',
+    description: 'مقایسه استراتژیک اپلای دکترای علوم زیست‌پزشکی/AI در کنار مسیرهای AMC، عمان و تقویت رزومه پژوهشی',
+    difficulty: 'intermediate',
+    durationMin: 30,
+    imageUrl: englishAcademicImg,
+    imageCaption: 'آماده‌سازی سیستماتیک رزومه پژوهشی، مقالات و زبان آکادمیک برای پذیرش دکترای فول‌فاند ۲۰۲۸',
+    objectives: [
+      'چینش تقویم سالانه ۲۰۲۶ تا ۲۰۲۸ برای پذیرش دکترای فول‌فاند زیست‌پزشکی / AI پزشکی',
+      'شناخت تفاوت ساختار دکترا در سوئیس/اروپا (پوزیشن شغلی حقوق‌بگیر) در برابر استرالیا/کانادا',
+      'هماهنگ‌سازی پروژه Scoping Review، پورتفولیو پایتون و OET/IELTS بدون فرسودگی',
+    ],
+    content: `![برنامه‌ریزی پژوهش و نگارش رزومه آکادمیک برای دکترای بین‌المللی ۲۰۲۸](${englishAcademicImg})
+
+## ۱. جدول مقایسه مقاصد هدف برای دکترای ۲۰۲۸ (Funded PhD)
+
+| منطقه / کشور | مدل پذیرش و تأمین مالی | نیاز اصلی پرونده (Checklist) | زمان‌بندی طلایی اپلای برای ۲۰۲۸ |
+| :--- | :--- | :--- | :--- |
+| **سوئیس (ETH / UZH / EPFL)** | قرارداد کاری پژوهشگر (حقوق کامل) | سابقه پژوهش متمرکز، مقاله، مکاتبه دقیق با PI | پاییز ۲۰۲۷ تا زمستان ۲۰۲۸ |
+| **اتحادیه اروپا (آلمان / هلند / اسکاندیناوی)** | پوزیشن‌های آگهی‌شده پروژه یا MSCA | انطباق دقیق روش‌شناسی با گرنت استاد (Lab/Python) | مستمر در ۲۰۲۷–۲۰۲۸ |
+| **استرالیا (گروه ۸ / RTP)** | بورسیه RTP + معافیت شهریه (و هم‌افزایی با AMC) | مقاله چاپ‌شده (First/Co-author) + IELTS/OET + پروپوزال | مهلت‌های می–اکتبر ۲۰۲۷ |
+| **کانادا (UofT / UBC / McGill)** | فاند دپارتمان + گرنت استاد (Vanier برای نخبگان) | تماس زودهنگام با سوپروایزر + رزومه بین‌رشته‌ای | سپتامبر تا دسامبر ۲۰۲۷ |
+
+## ۲. اهرم رقابتی ویژه شما (پزشک عمومی + زیبایی بازساختی + Medical AI)
+
+ترکیب یک **پزشک عمومی** که همزمان تجربه عملی زیبایی/پوست، تسلط بر **Scoping Review (PRISMA-ScR)** و مهارت **Python تحلیل داده** دارد، در مصاحبه‌های **Skin Regeneration / Stem Cells / Medical AI** بسیار نادر و ارزشمند است.`,
+    keyPoints: [
+      'تکمیل و ارسال مقاله Scoping Review در ۲۰۲۶ بزرگ‌ترین اهرم تقویت CV برای بورسیه‌های ۲۰۲۸ است.',
+      'همیشه هنگام ایمیل زدن به سوپروایزر (Cold Email)، یک ایده پژوهشی مشخص از مقاله اخیر او را با مهارت خود پیوند دهید.',
+    ],
+    references: [
+      'EURAXESS PhD & Marie Skłodowska-Curie Actions Official Portal',
+      'Australian Government Research Training Program (RTP) Overview',
+    ],
+    mindMap: {
+      id: 'phd-root',
+      label: 'دکترای فول‌فاند ۲۰۲۸',
+      detail: 'مسیر سه‌ساله ساخت پروفایل بین‌رشته‌ای پزشک-پژوهشگر.',
+      color: '#e0c080',
+      children: [
+        { id: 'phd-26', label: '۲۰۲۶: پایه پژوهش', detail: 'ارسال Scoping Review + تسلط Python/Pandas + پیشرفت آزمایشگاهی.' },
+        { id: 'phd-27', label: '۲۰۲۷: زبان و ایمیل', detail: 'IELTS/OET نمره بالا + لیست ۲۰ سوپروایزر + ارسال پروپوزال.' },
+        { id: 'phd-28', label: '۲۰۲۸: مصاحبه و پذیرش', detail: 'ارائه دستاوردهای علمی، مصاحبه تکنیکال و مقایسه آفرهای فول‌فاند.' },
+      ],
+    },
+    slides: [
+      {
+        title: 'صحنه ۱: پروفایل نادر بین‌رشته‌ای',
+        narration: 'بسیاری از داوطلبان فقط زیست می‌خوانند یا فقط کدنویسی. ترکیب نگاه بالینی پزشک + پژوهش ترمیم پوست + مهارت AI شما را متمایز می‌کند.',
+        bulletPoints: ['۱ مقاله Scoping Review قوی', '۲ پروژه پایتون پزشکی روی GitHub', 'مدرک زبان آکادمیک معتبر'],
+        formulaOrKey: 'MD + Wet Lab/Skin + Medical AI',
+        imageUrl: englishAcademicImg,
       },
     ],
     done: false,

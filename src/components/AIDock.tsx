@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Globe, Send, Sparkles, X } from 'lucide-react';
+import { BookmarkPlus, ExternalLink, Globe, Send, Sparkles, X } from 'lucide-react';
+import { put, uid } from '../db/db';
 import { AIDockRequest, onAIDockOpen } from '../lib/aiBus';
+import { askLumiSmart, LiveSource } from '../lib/liveWeb';
+import { today } from '../lib/util';
 import { Markdown } from './Markdown';
 import { useI18n } from '../i18n';
 
 interface ChatMsg {
   role: 'user' | 'assistant';
   text: string;
-  sources?: Array<{ url: string; title?: string }>;
+  sources?: LiveSource[];
   error?: boolean;
   webGrounded?: boolean;
+  saved?: boolean;
 }
 
 export function AIDock({ routeContext }: { routeContext: string }) {
@@ -23,58 +27,57 @@ export function AIDock({ routeContext }: { routeContext: string }) {
   const [system, setSystem] = useState('');
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [busy, setBusy] = useState(false);
+  const [aiReady, setAiReady] = useState<boolean | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
+  const stateRef = useRef({ messages, useWebSearch, contextText, system, lang, routeContext, busy });
+  stateRef.current = { messages, useWebSearch, contextText, system, lang, routeContext, busy };
+
+  useEffect(() => {
+    fetch('/api/health')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setAiReady(Boolean(d?.aiConfigured)))
+      .catch(() => setAiReady(false));
+  }, []);
+
   const sendPrompt = async (promptText: string, overrides?: { web?: boolean; ctx?: string; sys?: string }) => {
+    const cur = stateRef.current;
     const q = promptText.trim();
-    if (!q || busy) return;
-    const web = overrides?.web ?? useWebSearch;
-    const ctx = overrides?.ctx ?? contextText;
-    const sys = overrides?.sys ?? system;
+    if (!q || cur.busy) return;
+    const web = overrides?.web ?? cur.useWebSearch;
+    const ctx = overrides?.ctx ?? cur.contextText;
+    const sys = overrides?.sys ?? cur.system;
 
     const userMsg: ChatMsg = { role: 'user', text: q };
+    const snapshotHistory = cur.messages.slice(-6).map((m) => ({ role: m.role, text: m.text }));
     setMessages((prev) => [...prev, userMsg]);
     setInput('');
     setBusy(true);
-    try {
-      const resp = await fetch('/api/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: q,
-          context: ctx || routeContext,
-          history: messages.slice(-6).map((m) => ({ role: m.role, text: m.text })),
-          useWebSearch: web,
-          lang,
-          system: sys,
-        }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        throw new Error(data?.error || `HTTP ${resp.status}`);
-      }
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'assistant',
-          text: data.text || (fa ? 'پاسخی دریافت نشد.' : 'No response text.'),
-          sources: Array.isArray(data.sources) ? data.sources : [],
-          webGrounded: Boolean(data.webGrounded),
-        },
-      ]);
-    } catch (err: any) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'assistant',
-          text: err?.message || (fa ? 'خطا در ارتباط با سرور هوش مصنوعی.' : 'Failed to reach AI server.'),
-          error: true,
-        },
-      ]);
-    } finally {
-      setBusy(false);
-    }
+
+    const reply = await askLumiSmart({
+      prompt: q,
+      context: ctx || cur.routeContext,
+      history: snapshotHistory,
+      useWebSearch: web,
+      lang: cur.lang,
+      system: sys,
+    });
+
+    setMessages((prev) => [
+      ...prev,
+      {
+        role: 'assistant',
+        text: reply.text || (fa ? 'پاسخی دریافت نشد.' : 'No response text.'),
+        sources: reply.sources,
+        webGrounded: reply.webGrounded,
+        error: reply.mode === 'error',
+      },
+    ]);
+    setBusy(false);
   };
+
+  const sendRef = useRef(sendPrompt);
+  sendRef.current = sendPrompt;
 
   useEffect(() => {
     return onAIDockOpen((req: AIDockRequest) => {
@@ -84,27 +87,42 @@ export function AIDock({ routeContext }: { routeContext: string }) {
       if (req.system !== undefined) setSystem(req.system);
       if (req.useWebSearch !== undefined) setUseWebSearch(req.useWebSearch);
       if (req.prompt && req.autoSend) {
-        setTimeout(() => sendPrompt(req.prompt!, { web: req.useWebSearch, ctx: req.context, sys: req.system }), 40);
+        setTimeout(() => sendRef.current(req.prompt!, { web: req.useWebSearch, ctx: req.context, sys: req.system }), 40);
       } else if (req.prompt) {
         setInput(req.prompt);
       }
     });
-  }, [messages, useWebSearch, contextText, system, lang, routeContext]);
+  }, []);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, busy]);
 
+  const saveReplyToNotes = async (idx: number, msg: ChatMsg) => {
+    const prevQ = [...messages].slice(0, idx).reverse().find((m) => m.role === 'user')?.text || 'LUMI AI';
+    const srcMd = msg.sources?.length ? `\n\n### منابع\n${msg.sources.map((s) => `- [${s.title}](${s.url})`).join('\n')}` : '';
+    await put('notes', {
+      id: uid(),
+      kind: 'note',
+      system: system || 'medicine',
+      sub: 'ai-note',
+      title: prevQ.slice(0, 72),
+      body: `${msg.text}${srcMd}`,
+      date: today(),
+    });
+    setMessages((prev) => prev.map((m, i) => (i === idx ? { ...m, saved: true } : m)));
+  };
+
   const quickPrompts = fa
     ? [
         'این مبحث را ساده‌تر و با جدول مقایسه توضیح بده',
         '۳ نکته امتحانی پرتکرار این بخش را بگو',
-        'آخرین گایدلاین یا منبع معتبر وب را جستجو کن',
+        'آخرین مقالات و گایدلاین‌های معتبر اینترنت را جستجو و خلاصه کن',
       ]
     : [
         'Explain simply with a comparison table',
         'Give 3 high-yield exam pearls',
-        'Search the latest guidelines online',
+        'Search peer-reviewed evidence & guidelines online',
       ];
 
   return (
@@ -125,7 +143,14 @@ export function AIDock({ routeContext }: { routeContext: string }) {
             <div>
               <strong>LUMI AI</strong>
               <span className="muted sm" style={{ display: 'block' }}>
-                {contextTitle || (fa ? 'همراه هوشمند یادگیری در همه‌جا' : 'Contextual learning tutor')}
+                {contextTitle ||
+                  (aiReady
+                    ? fa
+                      ? 'متصل به Gemini AI + جستجوی زنده علمی'
+                      : 'Gemini AI + Live Scientific Web'
+                    : fa
+                    ? 'جستجوی زنده علمی اینترنت (Europe PMC · Crossref)'
+                    : 'Live Scientific Web Search')}
               </span>
             </div>
             <div className="row" style={{ margin: 0 }}>
@@ -133,7 +158,7 @@ export function AIDock({ routeContext }: { routeContext: string }) {
                 type="button"
                 className={'chip' + (useWebSearch ? ' on' : '')}
                 onClick={() => setUseWebSearch((w) => !w)}
-                title={fa ? 'دسترسی زنده به جستجوی اینترنت' : 'Live Google Search grounding'}
+                title={fa ? 'اتصال زنده به منابع علمی اینترنت' : 'Live internet scientific search'}
               >
                 <Globe size={13} style={{ display: 'inline', verticalAlign: 'middle', marginInlineEnd: 4 }} />
                 {fa ? 'وب زنده' : 'Live Web'}
@@ -149,8 +174,8 @@ export function AIDock({ routeContext }: { routeContext: string }) {
               <div className="ai-empty">
                 <p className="muted sm">
                   {fa
-                    ? 'هر سؤالی از درس، مایندمپ، آزمون یا فلش‌کارت داری بپرس. با فعال بودن «وب زنده»، پاسخ‌ها با جستجوی اینترنت و لینک منابع همراه می‌شوند.'
-                    : 'Ask anything about your lesson, mind map, quiz, or flashcards. Toggle Live Web for grounded internet sources.'}
+                    ? 'هر سؤالی از درس، مایندمپ، آزمون یا مقاله داری بپرس. با فعال بودن «وب زنده»، پاسخ‌ها مستقیماً با مقالات Europe PMC، Crossref و منابع معتبر اینترنتی مستند می‌شوند.'
+                    : 'Ask anything about your lesson, mind map, quiz, or article. Live Web grounds replies in Europe PMC, Crossref & Wikipedia.'}
                 </p>
                 <div className="ai-quick-list">
                   {quickPrompts.map((qp) => (
@@ -175,9 +200,21 @@ export function AIDock({ routeContext }: { routeContext: string }) {
                     ))}
                   </div>
                 )}
+                {m.role === 'assistant' && !m.error && (
+                  <div className="row" style={{ marginTop: 8, marginBottom: 0 }}>
+                    <button type="button" className="chip" onClick={() => saveReplyToNotes(i, m)} disabled={m.saved}>
+                      <BookmarkPlus size={12} style={{ display: 'inline', verticalAlign: 'middle', marginInlineEnd: 4 }} />
+                      {m.saved ? (fa ? 'ذخیره شد ✓' : 'Saved ✓') : fa ? 'ذخیره در یادداشت‌ها' : 'Save Note'}
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
-            {busy && <div className="ai-msg assistant muted">{fa ? 'در حال تحلیل و جستجو...' : 'Thinking & searching...'}</div>}
+            {busy && (
+              <div className="ai-msg assistant muted">
+                {fa ? 'در حال جستجوی زنده اینترنت و تحلیل علمی...' : 'Searching live scientific web & synthesizing...'}
+              </div>
+            )}
             <div ref={endRef} />
           </div>
 
@@ -192,7 +229,7 @@ export function AIDock({ routeContext }: { routeContext: string }) {
               dir="auto"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={fa ? 'سؤال علمی یا درخواست جستجو...' : 'Ask or search the web...'}
+              placeholder={fa ? 'سؤال علمی یا جستجوی مقاله...' : 'Ask or search the web...'}
             />
             <button type="submit" className="btn primary sm" disabled={busy || !input.trim()} aria-label="Send message">
               <Send size={15} />

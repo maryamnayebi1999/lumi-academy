@@ -10,7 +10,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { del, put, putMany, uid, useStore } from '../db/db';
-import { SYSTEMS } from '../data/galaxy';
+import { normalizeSystemId, SYSTEMS } from '../data/galaxy';
 import { useI18n } from '../i18n';
 import { today } from '../lib/util';
 import { go } from '../lib/hooks';
@@ -56,7 +56,7 @@ export default function QuizPage({ system = '', sub = '' }: { system?: string; s
   const [nq, setNq] = useState({ kind: 'mcq', question: '', options: '', answer: '', explanation: '' });
 
   const pool = useMemo(() => {
-    const base = qs.filter((q: Q) => (!f || q.system === f) && (kindFilter === 'all' || q.kind === kindFilter));
+    const base = qs.filter((q: Q) => (!f || normalizeSystemId(q.system) === f) && (kindFilter === 'all' || q.kind === kindFilter));
     const exact = sub ? base.filter((q: Q) => q.sub === sub) : base;
     return exact.length > 0 ? exact : base;
   }, [qs, f, sub, kindFilter]);

@@ -12,9 +12,17 @@ import {
   Trash2,
 } from 'lucide-react';
 import { del, put, uid, useStore } from '../db/db';
-import { sysById } from '../data/galaxy';
-import { SUBJECT_IMAGES } from '../data/seedContent';
+import { normalizeSystemId, sysById } from '../data/galaxy';
+import {
+  AESTHETIC_LESSON_15_SECTIONS,
+  CurriculumTopic,
+  MEDICAL_LESSON_18_SECTIONS,
+  STATUS_META,
+  TopicStatus,
+} from '../data/personalCurriculum';
+import { resolveLessonImage, SUBJECT_IMAGES } from '../data/seedContent';
 import { useI18n } from '../i18n';
+import { go } from '../lib/hooks';
 import { today } from '../lib/util';
 import { Markdown } from '../components/Markdown';
 import { AIConnector } from '../ai/AIConnector';
@@ -26,6 +34,9 @@ import { AIResults } from '../components/AIResults';
 import { MindMapView } from '../components/MindMapView';
 import { StoryCinemaPlayer } from '../components/StoryCinemaPlayer';
 import { GameArcade } from '../components/GameArcade';
+import { AestheticAtlas } from '../components/AestheticAtlas';
+import { LessonAnnotator } from '../components/LessonAnnotator';
+import VisualAtlasPage from './VisualAtlasPage';
 import { addXP, openAIDock } from '../lib/aiBus';
 import { MindMapNode } from '../lib/learning';
 
@@ -43,19 +54,21 @@ const KINDS: Record<string, { fields: Field[]; title?: string }> = {
 };
 
 const TABS: Record<string, string[]> = {
-  medicine: ['lessons', 'mindmap', 'games', 'quiz', 'cards', 'case', 'note', 'calc', 'docs', 'ai', 'results'],
-  aesthetic: ['lessons', 'mindmap', 'games', 'quiz', 'cards', 'product', 'protocol', 'note', 'docs', 'ai', 'results'],
-  programming: ['lessons', 'mindmap', 'games', 'quiz', 'cards', 'snippet', 'project', 'note', 'docs', 'ai', 'results'],
-  ai: ['lessons', 'mindmap', 'games', 'quiz', 'cards', 'snippet', 'project', 'note', 'docs', 'ai', 'results'],
-  research: ['lessons', 'mindmap', 'games', 'quiz', 'cards', 'article', 'pico', 'project', 'note', 'docs', 'ai', 'results'],
-  language: ['lessons', 'mindmap', 'games', 'quiz', 'cards', 'vocab', 'note', 'docs', 'ai', 'results'],
+  medicine: ['lessons', 'images', 'mindmap', 'games', 'quiz', 'cards', 'case', 'note', 'calc', 'docs', 'ai', 'results'],
+  aesthetic: ['lessons', 'images', 'catalog', 'mindmap', 'games', 'quiz', 'cards', 'product', 'protocol', 'note', 'docs', 'ai', 'results'],
+  biomedical: ['lessons', 'images', 'mindmap', 'games', 'quiz', 'cards', 'protocol', 'article', 'pico', 'note', 'docs', 'ai', 'results'],
+  ai: ['lessons', 'images', 'mindmap', 'games', 'quiz', 'cards', 'article', 'pico', 'snippet', 'project', 'note', 'docs', 'ai', 'results'],
+  programming: ['lessons', 'images', 'mindmap', 'games', 'quiz', 'cards', 'snippet', 'project', 'note', 'docs', 'ai', 'results'],
+  english: ['lessons', 'images', 'mindmap', 'games', 'quiz', 'cards', 'vocab', 'note', 'docs', 'ai', 'results'],
+  spanish: ['lessons', 'images', 'mindmap', 'games', 'quiz', 'cards', 'vocab', 'note', 'docs', 'ai', 'results'],
+  career: ['lessons', 'images', 'mindmap', 'games', 'quiz', 'cards', 'project', 'note', 'docs', 'ai', 'results'],
 };
 
 const SOURCES = [
   ['PubMed', 'https://pubmed.ncbi.nlm.nih.gov/'],
+  ['PRISMA-ScR', 'https://www.prisma-statement.org/scoping'],
+  ['Cochrane', 'https://www.cochranelibrary.com/'],
   ['Europe PMC', 'https://europepmc.org/'],
-  ['Crossref', 'https://search.crossref.org/'],
-  ['Google Scholar', 'https://scholar.google.com/'],
 ];
 
 function Records({ kind, system, sub }: { kind: string; system: string; sub: string }) {
@@ -112,10 +125,12 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
   const { t, lang } = useI18n();
   const fa = lang === 'fa';
   const all = useStore('lessons');
-  const exactItems = all.filter((l: any) => l.system === system && l.sub === sub);
-  const sysItems = all.filter((l: any) => l.system === system);
+  const curriculum = useStore('curriculum') as CurriculumTopic[];
+  const exactItems = all.filter((l: any) => normalizeSystemId(l.system) === system && l.sub === sub);
+  const sysItems = all.filter((l: any) => normalizeSystemId(l.system) === system);
   const items = exactItems.length > 0 ? exactItems : sysItems.length > 0 ? sysItems : all.filter((l: any) => !l.system);
-  const exploreMore = items.length < 3 ? all.filter((l: any) => !items.some((x: any) => x.id === l.id)).slice(0, 6) : [];
+  const matchingTopics = curriculum.filter((c) => c.system === system && (c.sub === sub || !curriculum.some((x) => x.system === system && x.sub === sub)));
+  const topicById = useMemo(() => new Map(curriculum.map((c) => [c.id, c])), [curriculum]);
 
   const blank = { title: '', description: '', difficulty: 'intermediate', durationMin: 30, objectives: '', content: '', keyPoints: '', references: '' };
   const [d, setD] = useState<any>(blank);
@@ -146,7 +161,7 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
       content: d.content,
       keyPoints: lines(d.keyPoints),
       references: lines(d.references),
-      imageUrl: editing?.imageUrl || SUBJECT_IMAGES[system] || '',
+      imageUrl: editing?.imageUrl || resolveLessonImage(system, sub, d.title),
       done: editing?.done || false,
       created: editing?.created || today(),
     });
@@ -192,7 +207,7 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
         references: refs,
         mindMap: gen.mindMap,
         slides: Array.isArray(gen.slides) ? gen.slides : [],
-        imageUrl: SUBJECT_IMAGES[system] || '',
+        imageUrl: resolveLessonImage(system, sub, gen.title || aiTopic),
         imageCaption: gen.title || aiTopic.trim(),
         done: false,
         created: today(),
@@ -315,9 +330,9 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
 
         {lessonMode === 'read' ? (
           <header className="lesson-hero">
-            {(v.imageUrl || SUBJECT_IMAGES[v.system]) && (
+            {(v.imageUrl || resolveLessonImage(v.system, v.sub, v.title)) && (
               <div className="lesson-hero-media">
-                <img src={v.imageUrl || SUBJECT_IMAGES[v.system]} alt={v.title} referrerPolicy="no-referrer" />
+                <img src={v.imageUrl || resolveLessonImage(v.system, v.sub, v.title)} alt={v.title} referrerPolicy="no-referrer" />
                 <div className="cinema-scrim" />
                 <div className="lesson-hero-overlay">
                   <span className="lesson-kicker">
@@ -366,7 +381,9 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
                 <Markdown text={v.objectives.map((x: string) => '- ' + x).join('\n')} />
               </section>
             )}
-            <Markdown text={v.content} />
+            <LessonAnnotator targetType="lesson" targetId={v.id} targetTitle={v.title} system={v.system}>
+              {(highlights) => <Markdown text={v.content} highlights={highlights} />}
+            </LessonAnnotator>
             {v.keyPoints?.length > 0 && (
               <section className="card-in">
                 <h3 style={{ marginTop: 0 }}>{t('keyPoints')}</h3>
@@ -428,6 +445,72 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
 
   return (
     <div>
+      {matchingTopics.length > 0 && (
+        <div className="glass-in">
+          <div className="row between" style={{ marginTop: 0 }}>
+            <strong>{fa ? 'سرفصل‌های برنامه درسی شخصی و اتصالات بین‌رشته‌ای' : 'Curriculum Records & Interdisciplinary Cross-Links'}</strong>
+            <button className="btn sm" onClick={() => go('history')}>{fa ? 'نمای کامل تاریخچه' : 'Full Audit'}</button>
+          </div>
+          {matchingTopics.map((tp) => {
+            const st = STATUS_META[tp.status];
+            return (
+              <div key={tp.id} className="card-in" style={{ margin: '8px 0' }}>
+                <div className="row between" style={{ marginTop: 0 }}>
+                  <div>
+                    <small style={{ color: st.color }}>{fa ? st.fa : st.en}{tp.isHistoricalRequest ? (fa ? ' · درخواستی قبلی' : ' · Historical request') : ''}</small>
+                    <div style={{ fontWeight: 600 }} dir="auto">{fa ? tp.titleFa : tp.titleEn}</div>
+                    <div className="muted sm" dir="auto">{tp.notes}</div>
+                  </div>
+                  <div className="row" style={{ margin: 0 }}>
+                    <select
+                      value={tp.status}
+                      onChange={(e) => put('curriculum', { ...tp, status: e.target.value as TopicStatus, lastStudied: today() })}
+                      style={{ width: 'auto', fontSize: 12, padding: '4px 8px' }}
+                    >
+                      {(Object.keys(STATUS_META) as TopicStatus[]).map((k) => (
+                        <option key={k} value={k}>{fa ? STATUS_META[k].fa : STATUS_META[k].en}</option>
+                      ))}
+                    </select>
+                    <button className="btn sm" onClick={() => setAiTopic(fa ? tp.titleFa : tp.titleEn)}>
+                      {fa ? 'انتخاب برای ساخت درس' : 'Use Topic'}
+                    </button>
+                  </div>
+                </div>
+                {tp.connections?.length > 0 && (
+                  <div className="row" style={{ marginBottom: 0 }}>
+                    <small className="muted">{fa ? 'ارتباط با آکادمی‌های دیگر:' : 'Connected:'}</small>
+                    {tp.connections.map((cid) => {
+                      const target = topicById.get(cid);
+                      if (!target) return null;
+                      return (
+                        <button key={cid} className="chip" onClick={() => go(`subject/${target.system}/${target.sub}`)}>
+                          {fa ? target.titleFa.slice(0, 32) : target.titleEn.slice(0, 32)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {(system === 'medicine' || system === 'aesthetic') && (
+        <details className="glass-in">
+          <summary>
+            {system === 'medicine'
+              ? (fa ? 'ساختار استاندارد ۱۸‌بخشی درس‌های پزشکی (سرپایی در برابر اورژانس)' : '18-Part Medical Lesson Structure')
+              : (fa ? 'ساختار استاندارد ۱۵‌بخشی درس‌های پزشکی زیبایی' : '15-Part Aesthetic Teaching Format')}
+          </summary>
+          <ol className="hist" style={{ fontSize: 13 }}>
+            {(system === 'medicine' ? MEDICAL_LESSON_18_SECTIONS : AESTHETIC_LESSON_15_SECTIONS).map((s) => (
+              <li key={s}>{s}</li>
+            ))}
+          </ol>
+        </details>
+      )}
+
       <div className="ai-builder-box glass-in">
         <div className="row between" style={{ marginTop: 0 }}>
           <strong>
@@ -445,7 +528,7 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
             style={{ flex: 1, minWidth: 220 }}
             value={aiTopic}
             onChange={(e) => setAiTopic(e.target.value)}
-            placeholder={fa ? 'مثلاً: مدیریت آنافیلاکسی، MD Codes گونه، یا الگوریتم Attention...' : 'e.g., Anaphylaxis management, MD Codes cheek, Transformer attention...'}
+            placeholder={fa ? 'مثلاً: گایدلاین دیابت ADA 2026، آناتومی عروقی صورت، یا کشت سلول...' : 'e.g., 2026 ADA diabetes, Facial vascular anatomy, Cell culture...'}
           />
           <button className="btn primary" disabled={aiBusy || !aiTopic.trim()} onClick={generateFullLesson}>
             {aiBusy ? (fa ? 'در حال نگارش و طراحی...' : 'Generating...') : (fa ? 'ساخت درس جدید' : 'Generate Lesson')}
@@ -477,7 +560,7 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
         {items.map((l: any) => (
           <button key={l.id} type="button" className="lesson-card-rich" onClick={() => { setViewId(l.id); setLessonMode('read'); }}>
             <div className="lesson-card-img">
-              <img src={l.imageUrl || SUBJECT_IMAGES[l.system]} alt={l.title} referrerPolicy="no-referrer" />
+              <img src={l.imageUrl || resolveLessonImage(l.system, l.sub, l.title)} alt={l.title} referrerPolicy="no-referrer" />
               <div className="cinema-scrim" />
               <span className="lesson-card-meta">
                 {t(l.difficulty)} · {l.durationMin} {t('min')}
@@ -504,23 +587,23 @@ export default function SubjectPage({ system, sub }: { system: string; sub: stri
   const sys = sysById(system);
   const lessons = useStore('lessons');
   const cards = useStore('cards');
-  const tabs = useMemo(() => TABS[system] || ['lessons', 'mindmap', 'games', 'quiz', 'cards', 'note', 'docs', 'ai', 'results'], [system]);
-  const [tab, setTab] = useState('lessons');
+
+  const currentSub = sys?.subs.find((s) => s.id === sub) || { id: sub, fa: sub, en: sub };
+
+  // Define 4 clean workspace categories
+  type WorkspaceCategory = 'learning' | 'practice' | 'clinical' | 'ai';
+  const [workspaceCat, setWorkspaceCat] = useState<WorkspaceCategory>('learning');
+  const [subTab, setSubTab] = useState<string>('lessons');
+
   const [mmGenerating, setMmGenerating] = useState(false);
   const [mmError, setMmError] = useState('');
 
   if (!sys) return <p>{t('empty')}</p>;
 
   const activeLesson =
-    lessons.find((l: any) => l.system === system && l.sub === sub && l.mindMap) ||
-    lessons.find((l: any) => l.system === system && l.mindMap) ||
+    lessons.find((l: any) => normalizeSystemId(l.system) === system && l.sub === sub && l.mindMap) ||
+    lessons.find((l: any) => normalizeSystemId(l.system) === system && l.mindMap) ||
     lessons.find((l: any) => l.mindMap);
-
-  const label = (x: string) => {
-    if (x === 'mindmap') return fa ? 'مایندمپ' : 'Mind Map';
-    if (x === 'games') return fa ? 'بازی و داستان' : 'Play & Story';
-    return t('tab.' + x);
-  };
 
   const generateStandaloneMap = async (topic: string) => {
     setMmGenerating(true);
@@ -543,64 +626,202 @@ export default function SubjectPage({ system, sub }: { system: string; sub: stri
     }
   };
 
+  // Determine available tools for each workspace category
+  const toolsForCat = useMemo(() => {
+    const list: { id: string; label: string; icon?: string }[] = [];
+    if (workspaceCat === 'learning') {
+      list.push({ id: 'lessons', label: fa ? 'درس‌های کامل و جدول‌بندی' : 'Comprehensive Lessons' });
+      list.push({ id: 'images', label: fa ? 'اطلس تصاویر آموزشی' : 'Visual Atlas' });
+      if (system === 'aesthetic') {
+        list.push({ id: 'catalog', label: fa ? 'کاتالوگ محصولات زیبایی' : 'Aesthetic Catalog' });
+      }
+    } else if (workspaceCat === 'practice') {
+      list.push({ id: 'cards', label: fa ? 'استودیوی فلش‌کارت سه‌بعدی' : 'Galactic Flashcards' });
+      list.push({ id: 'quiz', label: fa ? 'آزمون و کوئیز هوشمند' : 'Smart Quiz' });
+      list.push({ id: 'mindmap', label: fa ? 'مایندمپ مفهومی' : 'Concept Mind Map' });
+    } else if (workspaceCat === 'clinical') {
+      list.push({ id: 'games', label: fa ? 'بازی و سناریوی آموزشی' : 'Educational Arcade' });
+      if (system === 'medicine') {
+        list.push({ id: 'case', label: fa ? 'پرونده‌های بالینی' : 'Clinical Cases' });
+        list.push({ id: 'calc', label: fa ? 'محاسبات پزشکی' : 'Calculators' });
+      }
+      if (system === 'aesthetic') {
+        list.push({ id: 'product', label: fa ? 'مشخصات محصولات' : 'Product Specs' });
+        list.push({ id: 'protocol', label: fa ? 'پروتکل‌های تزریق' : 'Protocols' });
+      }
+      if (system === 'biomedical' || system === 'ai') {
+        list.push({ id: 'article', label: fa ? 'تحلیل مقالات' : 'Paper Extraction' });
+        list.push({ id: 'pico', label: fa ? 'فرمولاسیون PICO' : 'PICO Research' });
+      }
+      if (system === 'programming') {
+        list.push({ id: 'snippet', label: fa ? 'قطعه‌کدهای پایتون' : 'Code Snippets' });
+        list.push({ id: 'project', label: fa ? 'پروژه‌های عملی' : 'Projects' });
+      }
+      if (system === 'english' || system === 'spanish') {
+        list.push({ id: 'vocab', label: fa ? 'واژگان تخصصی' : 'Vocabulary' });
+      }
+      list.push({ id: 'note', label: fa ? 'یادداشت‌های من' : 'My Notes' });
+    } else if (workspaceCat === 'ai') {
+      list.push({ id: 'ai', label: fa ? 'دستیار خودکار LUMI AI' : 'LUMI AI Engine' });
+      list.push({ id: 'results', label: fa ? 'نتایج و پیشنهادات AI' : 'AI Results' });
+      list.push({ id: 'docs', label: fa ? 'کتابخانه و منابع معتبر' : 'Library & Evidence' });
+    }
+    return list;
+  }, [workspaceCat, system, fa]);
+
+  // Keep subTab synced with category
+  const activeTool = toolsForCat.some((t) => t.id === subTab) ? subTab : toolsForCat[0]?.id || 'lessons';
+
   return (
-    <div>
-      {system === 'medicine' && <div className="warn sm">{t('warnMedical')}</div>}
-      {system === 'aesthetic' && <><div className="warn sm">{t('warnAesthetic')}</div></>}
-      {system === 'research' && (
-        <div className="row">
-          {SOURCES.map(([n, u]) => (
-            <a key={n} className="chip" href={u} target="_blank" rel="noopener noreferrer">↗ {n}</a>
-          ))}
+    <div className="subject-workspace">
+      {/* Luxury Breadcrumb and Academy Header */}
+      <div className="subject-top-bar">
+        <div className="subject-breadcrumb">
+          <button
+            type="button"
+            className="subject-back-link"
+            onClick={() => go('planet/' + system)}
+          >
+            ← {fa ? sys.fa : sys.en}
+          </button>
+          <span className="subject-sep">/</span>
+          <span className="subject-current-title">{currentSub[lang]}</span>
         </div>
-      )}
-      <div className="tabs">
-        {tabs.map((x) => (
-          <button key={x} className={'chip' + (tab === x ? ' on' : '')} onClick={() => setTab(x)}>
-            {label(x)}
+        <div className="subject-actions-cluster">
+          <button
+            type="button"
+            className="subject-portal-btn"
+            onClick={() => {
+              setWorkspaceCat('ai');
+              setSubTab('ai');
+            }}
+          >
+            <Sparkles className="w-3.5 h-3.5 inline text-amber-300 me-1" />
+            {fa ? 'درخواست هوشمند از LUMI AI' : 'Ask LUMI AI'}
+          </button>
+        </div>
+      </div>
+
+      {system === 'medicine' && <div className="warn sm">{t('warnMedical')}</div>}
+      {system === 'aesthetic' && <div className="warn sm">{t('warnAesthetic')}</div>}
+
+      {/* 4 Structured Workspace Pillars */}
+      <div className="workspace-pillars-bar" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={workspaceCat === 'learning'}
+          className={`workspace-pillar-tab ${workspaceCat === 'learning' ? 'active' : ''}`}
+          onClick={() => {
+            setWorkspaceCat('learning');
+            setSubTab('lessons');
+          }}
+        >
+          <BookOpen className="w-4 h-4 inline me-1.5" />
+          {fa ? 'آموزش، درس‌ها و اطلس' : 'Curriculum & Atlas'}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={workspaceCat === 'practice'}
+          className={`workspace-pillar-tab ${workspaceCat === 'practice' ? 'active' : ''}`}
+          onClick={() => {
+            setWorkspaceCat('practice');
+            setSubTab('cards');
+          }}
+        >
+          <Sparkles className="w-4 h-4 inline me-1.5" />
+          {fa ? 'فلش‌کارت و آزمون' : 'Flashcards & Quizzes'}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={workspaceCat === 'clinical'}
+          className={`workspace-pillar-tab ${workspaceCat === 'clinical' ? 'active' : ''}`}
+          onClick={() => {
+            setWorkspaceCat('clinical');
+            setSubTab(system === 'medicine' ? 'case' : 'games');
+          }}
+        >
+          <Gamepad2 className="w-4 h-4 inline me-1.5" />
+          {fa ? 'پرونده‌ها، ابزارها و بازی' : 'Clinical & Practice'}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={workspaceCat === 'ai'}
+          className={`workspace-pillar-tab ${workspaceCat === 'ai' ? 'active' : ''}`}
+          onClick={() => {
+            setWorkspaceCat('ai');
+            setSubTab('ai');
+          }}
+        >
+          <Globe className="w-4 h-4 inline me-1.5" />
+          {fa ? 'دستیار LUMI AI و منابع' : 'LUMI AI & Library'}
+        </button>
+      </div>
+
+      {/* Secondary Tool Sub-Navigation (Crisp and Focused) */}
+      <div className="workspace-subtools-bar">
+        {toolsForCat.map((tool) => (
+          <button
+            key={tool.id}
+            type="button"
+            className={`workspace-tool-tab ${activeTool === tool.id ? 'active' : ''}`}
+            onClick={() => setSubTab(tool.id)}
+          >
+            {tool.label}
           </button>
         ))}
       </div>
 
-      {tab === 'lessons' && <Lessons system={system} sub={sub} onOpenQuiz={() => setTab('quiz')} />}
-      {tab === 'mindmap' && (
-        <div>
-          {mmError && <div className="warn">{mmError}</div>}
-          <MindMapView
-            data={
-              activeLesson?.mindMap || {
-                id: 'sys-root',
-                label: sys[lang],
-                detail: fa ? 'نقشه مفهومی کلان این کهکشان' : 'Overview concept map',
-                children: sys.subs.slice(0, 6).map((s) => ({
-                  id: s.id,
-                  label: s[lang],
-                  detail: fa ? `سرفصل تخصصی ${s.fa}` : `Core topic: ${s.en}`,
-                })),
+      {/* Content Canvas */}
+      <div className="workspace-content-canvas">
+        {activeTool === 'lessons' && <Lessons system={system} sub={sub} onOpenQuiz={() => { setWorkspaceCat('practice'); setSubTab('quiz'); }} />}
+        {activeTool === 'images' && <VisualAtlasPage system={system} />}
+        {activeTool === 'catalog' && system === 'aesthetic' && <AestheticAtlas />}
+        {activeTool === 'cards' && <FlashcardsPage system={system} sub={sub} />}
+        {activeTool === 'quiz' && <QuizPage system={system} sub={sub} />}
+        {activeTool === 'mindmap' && (
+          <div>
+            {mmError && <div className="warn">{mmError}</div>}
+            <MindMapView
+              data={
+                activeLesson?.mindMap || {
+                  id: 'sys-root',
+                  label: currentSub[lang] || sys[lang],
+                  detail: fa ? `نقشه مفهومی جامع سرفصل ${currentSub.fa}` : `Overview concept map for ${currentSub.en}`,
+                  children: sys.subs.slice(0, 6).map((s) => ({
+                    id: s.id,
+                    label: s[lang],
+                    detail: fa ? `شاخه فرعی ${s.fa}` : `Subtopic: ${s.en}`,
+                  })),
+                }
               }
-            }
+              system={system}
+              generating={mmGenerating}
+              onChange={activeLesson ? (nextTree) => put('lessons', { ...activeLesson, mindMap: nextTree }) : undefined}
+              onGenerateAI={generateStandaloneMap}
+            />
+          </div>
+        )}
+        {activeTool === 'games' && <GameArcade cards={cards} system={system} />}
+        {activeTool === 'calc' && <Calculators />}
+        {activeTool === 'docs' && <LibraryPage system={system} />}
+        {activeTool === 'results' && <AIResults system={system} sub={sub} />}
+        {activeTool === 'ai' && (
+          <AIConnector
+            onResults={() => setSubTab('results')}
             system={system}
-            generating={mmGenerating}
-            onChange={activeLesson ? (nextTree) => put('lessons', { ...activeLesson, mindMap: nextTree }) : undefined}
-            onGenerateAI={generateStandaloneMap}
+            sub={sub}
+            action={system === 'english' || system === 'spanish' ? 'writing' : system === 'medicine' ? 'medicalcase' : 'lesson'}
           />
-        </div>
-      )}
-      {tab === 'games' && <GameArcade cards={cards} system={system} />}
-      {tab === 'calc' && <Calculators />}
-      {tab === 'cards' && <FlashcardsPage system={system} sub={sub} />}
-      {tab === 'quiz' && <QuizPage system={system} sub={sub} />}
-      {tab === 'docs' && <LibraryPage system={system} />}
-      {tab === 'results' && <AIResults system={system} sub={sub} />}
-      {tab === 'ai' && (
-        <AIConnector
-          onResults={() => setTab('results')}
-          system={system}
-          sub={sub}
-          action={system === 'language' ? 'writing' : system === 'medicine' ? 'medicalcase' : 'lesson'}
-        />
-      )}
-      {KINDS[tab] && <Records key={tab} kind={tab} system={system} sub={sub} />}
+        )}
+        {KINDS[activeTool] && <Records key={activeTool} kind={activeTool} system={system} sub={sub} />}
+      </div>
     </div>
   );
 }
