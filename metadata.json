@@ -1,0 +1,7 @@
+{
+  "name": "LUMI Academy",
+  "description": "An interactive bilingual learning academy featuring 3D cosmic subject galaxies, structured lessons with comparison tables and graphical mind maps, cinema-style storyboards, educational mini-games, practical OSCE/coding quizzes, SM-2 flashcards, and live web-grounded AI tutoring.",
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
