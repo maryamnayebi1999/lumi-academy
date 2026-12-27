@@ -15,7 +15,7 @@ import { ModuleWindow } from './components/Modal';
 import { PlanetControls } from './components/PlanetControls';
 import { AIDock } from './components/AIDock';
 import type { Ctrl } from './galaxy/GalaxyScene';
-import celestialMasterBg from './assets/images/celestial_astrolabe_hd_1798360150933.jpg';
+import celestialMasterBg from './assets/images/celestial_astrolabe_master.jpg';
 
 const GalaxyScene = lazy(() => import('./galaxy/GalaxyScene'));
 const DailyLearningPage = lazy(() => import('./pages/DailyLearningPage'));
