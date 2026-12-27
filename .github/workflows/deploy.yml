@@ -31,7 +31,7 @@ jobs:
         run: npm ci || npm install
 
       - name: Run unit tests
-        run: npx --yes tsx --test src/lib/curriculumEngine.test.ts src/lib/learning.test.ts src/lib/visualAndCatalog.test.ts
+        run: npx --yes tsx --test src/lib/curriculumEngine.test.ts src/lib/learning.test.ts src/lib/visualAndCatalog.test.ts src/lib/lessonSanitizer.test.ts
 
       - name: TypeScript typecheck
         run: npm run typecheck
