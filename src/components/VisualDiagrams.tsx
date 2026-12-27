@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { extractPlainSummaryFromBrokenJson } from '../lib/lessonSanitizer';
 
 export interface ChartDatum {
   label: string;
@@ -43,7 +44,15 @@ export function parseVisualBlock<T>(raw: string): T | null {
 export function ChartBlock({ raw }: { raw: string }) {
   const spec = parseVisualBlock<ChartSpec>(raw);
   if (!spec || !Array.isArray(spec.data) || spec.data.length === 0) {
-    return <pre dir="ltr" className="md-pre">{raw}</pre>;
+    const summary = extractPlainSummaryFromBrokenJson(raw);
+    if (!summary) return null;
+    return (
+      <div className="lumi-viz-card" dir="auto">
+        {summary.split('\n').map((ln, idx) => (
+          <div key={idx} style={{ marginBottom: 4 }}>{ln.replace(/\*\*/g, '')}</div>
+        ))}
+      </div>
+    );
   }
 
   const maxVal = Math.max(
@@ -168,7 +177,15 @@ export function DiagramBlock({ raw }: { raw: string }) {
   const [active, setActive] = useState(0);
 
   if (!spec || !Array.isArray(spec.steps) || spec.steps.length === 0) {
-    return <pre dir="ltr" className="md-pre">{raw}</pre>;
+    const summary = extractPlainSummaryFromBrokenJson(raw);
+    if (!summary) return null;
+    return (
+      <div className="lumi-viz-card" dir="auto">
+        {summary.split('\n').map((ln, idx) => (
+          <div key={idx} style={{ marginBottom: 4 }}>{ln.replace(/\*\*/g, '')}</div>
+        ))}
+      </div>
+    );
   }
 
   const sel = spec.steps[Math.min(active, spec.steps.length - 1)];

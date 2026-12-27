@@ -124,7 +124,7 @@ export default function VisualAtlasPage({ system = '' }: { system?: string }) {
               {fa ? 'درس مرتبط' : 'Lesson'}
             </button>
           </div>
-          <svg viewBox="0 0 520 185" className="edu-svg-canvas" role="img" aria-label="5-Layer Facial Anatomy Schematic">
+          <svg viewBox="0 0 540 185" className="edu-svg-canvas" style={{ direction: 'ltr' }} role="img" aria-label="5-Layer Facial Anatomy Schematic">
             <defs>
               <linearGradient id="skinGrad" x1="0" y1="0" x2="1" y2="0">
                 <stop offset="0%" stopColor="#9c68d8" stopOpacity="0.48" />
@@ -135,23 +135,23 @@ export default function VisualAtlasPage({ system = '' }: { system?: string }) {
                 <stop offset="100%" stopColor="#ff9db1" stopOpacity="0.24" />
               </linearGradient>
             </defs>
-            <rect x="14" y="14" width="320" height="24" rx="6" fill="url(#skinGrad)" stroke="#d9b8ff" strokeOpacity="0.45" />
-            <rect x="14" y="44" width="320" height="24" rx="6" fill="rgba(224,192,128,0.18)" stroke="#e0c080" strokeOpacity="0.4" />
-            <rect x="14" y="74" width="320" height="28" rx="6" fill="url(#smasGrad)" stroke="#ff8da8" strokeOpacity="0.55" />
-            <rect x="14" y="108" width="320" height="24" rx="6" fill="rgba(93,232,209,0.14)" stroke="#5de8d1" strokeOpacity="0.4" />
-            <rect x="14" y="138" width="320" height="28" rx="6" fill="rgba(130,152,255,0.22)" stroke="#8fb4ff" strokeOpacity="0.5" />
+            <rect x="14" y="14" width="280" height="24" rx="6" fill="url(#skinGrad)" stroke="#d9b8ff" strokeOpacity="0.45" />
+            <rect x="14" y="44" width="280" height="24" rx="6" fill="rgba(224,192,128,0.18)" stroke="#e0c080" strokeOpacity="0.4" />
+            <rect x="14" y="74" width="280" height="28" rx="6" fill="url(#smasGrad)" stroke="#ff8da8" strokeOpacity="0.55" />
+            <rect x="14" y="108" width="280" height="24" rx="6" fill="rgba(93,232,209,0.14)" stroke="#5de8d1" strokeOpacity="0.4" />
+            <rect x="14" y="138" width="280" height="28" rx="6" fill="rgba(130,152,255,0.22)" stroke="#8fb4ff" strokeOpacity="0.5" />
 
             {/* Arterial path running in Layer 2/3 danger corridor */}
-            <path d="M 30 62 Q 120 48, 200 84 T 322 72" fill="none" stroke="#ff5c7c" strokeWidth="3.2" strokeLinecap="round" />
-            <circle cx="150" cy="67" r="5" fill="#ff5c7c" />
-            <circle cx="242" cy="83" r="5" fill="#ff5c7c" />
+            <path d="M 28 62 Q 110 48, 180 84 T 282 72" fill="none" stroke="#ff5c7c" strokeWidth="3.2" strokeLinecap="round" />
+            <circle cx="132" cy="67" r="4.5" fill="#ff5c7c" />
+            <circle cx="212" cy="83" r="4.5" fill="#ff5c7c" />
 
-            <g fill="#f5efff" fontSize="11" fontFamily="Vazirmatn, sans-serif">
-              <text x="348" y="30">1. Skin (Dermis) · بوسترها</text>
-              <text x="348" y="60">2. Superficial Fat · شریان‌های سطحی</text>
-              <text x="348" y="92">3. SMAS / Mimetic · Angular Artery</text>
-              <text x="348" y="124">4. Deep Fat Compartments</text>
-              <text x="348" y="156">5. Periosteum · بولوس استخوانی</text>
+            <g fill="#f5efff" fontSize="10.5" fontFamily="Vazirmatn, sans-serif" textAnchor="start">
+              <text x="308" y="30">1. Skin (Dermis) · بوسترها</text>
+              <text x="308" y="60">2. Superficial Fat · شریان سطحی</text>
+              <text x="308" y="92">3. SMAS / Mimetic · Angular Art.</text>
+              <text x="308" y="124">4. Deep Fat Compartments</text>
+              <text x="308" y="156">5. Periosteum · بولوس استخوانی</text>
             </g>
           </svg>
         </div>
@@ -166,35 +166,35 @@ export default function VisualAtlasPage({ system = '' }: { system?: string }) {
               {fa ? 'درس مرتبط' : 'Lesson'}
             </button>
           </div>
-          <svg viewBox="0 0 520 185" className="edu-svg-canvas" role="img" aria-label="Clinical Triage Schematic">
-            <rect x="16" y="16" width="488" height="34" rx="10" fill="rgba(115,66,236,0.28)" stroke="#bfa4ff" strokeOpacity="0.6" />
-            <text x="260" y="37" textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="700">
+          <svg viewBox="0 0 540 185" className="edu-svg-canvas" style={{ direction: 'ltr' }} role="img" aria-label="Clinical Triage Schematic">
+            <rect x="16" y="14" width="508" height="36" rx="10" fill="rgba(115,66,236,0.28)" stroke="#bfa4ff" strokeOpacity="0.6" />
+            <text x="270" y="36" textAnchor="middle" fill="#ffffff" fontSize="11" fontWeight="700" fontFamily="Vazirmatn, sans-serif">
               {fa ? 'ارزیابی فوری Red Flags: ABC · هوشیاری · همودینامیک · pH / لاکتات / کتون' : 'Immediate Red Flag Audit: ABC · Mental Status · Vitals · Lactate / Ketones'}
             </text>
 
-            <line x1="160" y1="50" x2="132" y2="76" stroke="#ff7c98" strokeWidth="2" />
-            <line x1="360" y1="50" x2="388" y2="76" stroke="#5ce2c8" strokeWidth="2" />
+            <line x1="170" y1="50" x2="138" y2="74" stroke="#ff7c98" strokeWidth="2" />
+            <line x1="370" y1="50" x2="402" y2="74" stroke="#5ce2c8" strokeWidth="2" />
 
-            <rect x="16" y="78" width="232" height="90" rx="12" fill="rgba(255,92,124,0.14)" stroke="#ff7c98" strokeOpacity="0.55" />
-            <text x="132" y="100" textAnchor="middle" fill="#ffbbc9" fontSize="12.5" fontWeight="700">
+            <rect x="16" y="76" width="244" height="94" rx="12" fill="rgba(255,92,124,0.14)" stroke="#ff7c98" strokeOpacity="0.55" />
+            <text x="138" y="99" textAnchor="middle" fill="#ffbbc9" fontSize="11.5" fontWeight="700" fontFamily="Vazirmatn, sans-serif">
               {fa ? 'مسیر اورژانس (Emergency)' : 'Emergency Pathway'}
             </text>
-            <text x="132" y="122" textAnchor="middle" fill="#f8e8ee" fontSize="11">
+            <text x="138" y="122" textAnchor="middle" fill="#f8e8ee" fontSize="9.8" fontFamily="Vazirmatn, sans-serif">
               {fa ? 'DKA / HHS · شوک سپتیک · STEMI · انسداد عروقی' : 'DKA/HHS · Septic Shock · STEMI · Vascular Occl.'}
             </text>
-            <text x="132" y="144" textAnchor="middle" fill="#ffd9e2" fontSize="11">
-              {fa ? 'احیای مایع + چک K+ پیش از انسولین / کشت + آنتی‌بیوتیک' : 'Fluids + Check K+ pre-insulin / Hour-1 Bundle'}
+            <text x="138" y="146" textAnchor="middle" fill="#ffd9e2" fontSize="9.3" fontFamily="Vazirmatn, sans-serif">
+              {fa ? 'احیای مایع + K+ پیش از انسولین / باندل سپسیس' : 'Fluids + Check K+ pre-insulin / Hour-1 Bundle'}
             </text>
 
-            <rect x="272" y="78" width="232" height="90" rx="12" fill="rgba(92,226,200,0.12)" stroke="#5ce2c8" strokeOpacity="0.55" />
-            <text x="388" y="100" textAnchor="middle" fill="#a8fff0" fontSize="12.5" fontWeight="700">
+            <rect x="280" y="76" width="244" height="94" rx="12" fill="rgba(92,226,200,0.12)" stroke="#5ce2c8" strokeOpacity="0.55" />
+            <text x="402" y="99" textAnchor="middle" fill="#a8fff0" fontSize="11.5" fontWeight="700" fontFamily="Vazirmatn, sans-serif">
               {fa ? 'مسیر سرپایی (Outpatient)' : 'Outpatient Clinic'}
             </text>
-            <text x="388" y="122" textAnchor="middle" fill="#e0fff9" fontSize="11">
-              {fa ? 'محافظت اندام: SGLT2i (HF/CKD) · GLP-1RA (ASCVD)' : 'Organ Care: SGLT2i (HF/CKD) · GLP-1RA (ASCVD)'}
+            <text x="402" y="122" textAnchor="middle" fill="#e0fff9" fontSize="9.8" fontFamily="Vazirmatn, sans-serif">
+              {fa ? 'محافظت اندام: SGLT2i · GLP-1RA' : 'Organ Care: SGLT2i (HF/CKD) · GLP-1RA'}
             </text>
-            <text x="388" y="144" textAnchor="middle" fill="#c7f7ee" fontSize="11">
-              {fa ? 'پایش HbA1c، UACR، eGFR، فشار خون و مشاوره بیمار' : 'Monitor HbA1c, UACR, eGFR & Patient Safety Plan'}
+            <text x="402" y="146" textAnchor="middle" fill="#c7f7ee" fontSize="9.3" fontFamily="Vazirmatn, sans-serif">
+              {fa ? 'پایش HbA1c، UACR، eGFR و فشار خون' : 'Monitor HbA1c, UACR, eGFR & Safety Plan'}
             </text>
           </svg>
         </div>

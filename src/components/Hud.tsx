@@ -5,7 +5,7 @@ import { Stats } from '../lib/stats';
 import { getXP, onXPChange } from '../lib/aiBus';
 import { computeLevelFromXP } from '../lib/learning';
 
-export function Hud({ stats }: { stats: Stats }) {
+export function Hud({ stats, compact = false }: { stats: Stats; compact?: boolean }) {
   const { t, lang } = useI18n();
   const fa = lang === 'fa';
   const [name] = usePref('name', '');
@@ -36,6 +36,26 @@ export function Hud({ stats }: { stats: Stats }) {
     );
   }
 
+  if (compact) {
+    return (
+      <header className="hud hud-compact glass">
+        <div className="hud-top">
+          <button type="button" className="hud-brand-btn" onClick={() => go('')}>
+            <span className="brand">LUMI</span>
+          </button>
+          <div className="row" style={{ margin: 0, gap: 6 }}>
+            <button className="btn sm" onClick={() => go('')}>{fa ? 'کهکشان' : 'Galaxy'}</button>
+            <button className="btn sm" onClick={() => go('hub')}>{fa ? '۲۳ بخش' : 'Hub'}</button>
+            <button className="btn sm" onClick={() => go('images')}>{fa ? 'تصاویر' : 'Atlas'}</button>
+            <button className="btn sm" onClick={() => go('library')}>{fa ? 'کتابخانه' : 'Books'}</button>
+            <button className="btn sm" onClick={() => go('planner')}>{fa ? 'پلنر' : 'Plan'}</button>
+            <button className="btn primary sm" onClick={() => go('ai')}>{t('askAI')}</button>
+          </div>
+        </div>
+      </header>
+    );
+  }
+
   return (
     <header className="hud glass">
       <div className="hud-top">
@@ -52,6 +72,9 @@ export function Hud({ stats }: { stats: Stats }) {
           </button>
           <button className="btn sm" onClick={() => go('images')}>
             {fa ? 'تصاویر آموزشی' : 'Visuals'}
+          </button>
+          <button className="btn sm" onClick={() => go('library')}>
+            {fa ? 'کتابخانه و آپلود' : 'Books & Upload'}
           </button>
           <button className="btn sm" onClick={() => go('planner')}>
             {fa ? 'پلنر' : 'Planner'}

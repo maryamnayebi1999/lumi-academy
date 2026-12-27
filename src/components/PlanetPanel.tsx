@@ -83,7 +83,7 @@ export function PlanetPanel({ id, stats }: { id: string; stats: Stats }) {
       <div className="gateway-stats-strip">
         <div className="gateway-stat-item">
           <span className="gateway-stat-label">{t('tab.lessons')}</span>
-          <b className="gateway-stat-val tabular">{ps.done} / {ps.total}</b>
+          <b className="gateway-stat-val tabular" dir="ltr">{ps.done} / {ps.total}</b>
         </div>
         {sysTopics.length > 0 && (
           <div className="gateway-stat-item">
@@ -159,7 +159,12 @@ export function PlanetPanel({ id, stats }: { id: string; stats: Stats }) {
         </div>
       )}
 
-      {/* Disciplines List — Clean, Spacious, High-Graphic Cards */}
+      <div className="gateway-list-head">
+        <strong>{fa ? 'سرفصل‌ها و زیرمجموعه‌ها' : 'Sub-disciplines & Sections'}</strong>
+        <span className="tabular">{filteredSubs.length} {fa ? 'مورد قابل مشاهده' : 'items'}</span>
+      </div>
+
+      {/* Disciplines List — Clean, Spacious 2-Column Grid */}
       <div className="gateway-disciplines-list">
         {filteredSubs.length === 0 ? (
           <div className="gateway-empty-state">
@@ -188,7 +193,7 @@ export function PlanetPanel({ id, stats }: { id: string; stats: Stats }) {
                     <span className="sub-card-title">{sub[lang]}</span>
                     {subLessons.length > 0 && (
                       <span className="sub-card-count tabular">
-                        {subDoneCount}/{subLessons.length} {fa ? 'درس' : 'lessons'}
+                        <bdi dir="ltr">{subDoneCount}/{subLessons.length}</bdi> {fa ? 'درس' : 'lessons'}
                       </span>
                     )}
                   </div>

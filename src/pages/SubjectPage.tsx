@@ -193,6 +193,7 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
       if (Array.isArray(data.sources)) {
         data.sources.slice(0, 4).forEach((s: any) => refs.push(`${s.title || s.url} — ${s.url}`));
       }
+      const fetchedImages = Array.isArray(data.images) ? data.images : [];
       await put('lessons', {
         id: newId,
         system,
@@ -200,15 +201,16 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
         title: gen.title || aiTopic.trim(),
         description: gen.description || '',
         difficulty: gen.difficulty || 'intermediate',
-        durationMin: Number(gen.durationMin) || 25,
+        durationMin: Number(gen.durationMin) || 35,
         objectives: Array.isArray(gen.objectives) ? gen.objectives : [],
         content: gen.content || '',
         keyPoints: Array.isArray(gen.keyPoints) ? gen.keyPoints : [],
         references: refs,
         mindMap: gen.mindMap,
         slides: Array.isArray(gen.slides) ? gen.slides : [],
-        imageUrl: resolveLessonImage(system, sub, gen.title || aiTopic),
+        imageUrl: resolveLessonImage(system, sub, gen.title || aiTopic) || fetchedImages[0]?.url,
         imageCaption: gen.title || aiTopic.trim(),
+        galleryImages: fetchedImages,
         done: false,
         created: today(),
         source: 'gemini',
@@ -382,7 +384,13 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
               </section>
             )}
             <LessonAnnotator targetType="lesson" targetId={v.id} targetTitle={v.title} system={v.system}>
-              {(highlights) => <Markdown text={v.content} highlights={highlights} />}
+              {(highlights) => (
+                <Markdown
+                  text={v.content}
+                  highlights={highlights}
+                  allowCode={v.system === 'programming' || v.system === 'ai'}
+                />
+              )}
             </LessonAnnotator>
             {v.keyPoints?.length > 0 && (
               <section className="card-in">
@@ -443,9 +451,122 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
     );
   }
 
+  const [showBuilder, setShowBuilder] = useState(false);
+  const [showCurriculum, setShowCurriculum] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
+  const [showManual, setShowManual] = useState(false);
+
   return (
     <div>
-      {matchingTopics.length > 0 && (
+      {/* Quick Action Bar right above the Lessons Grid */}
+      <div className="lessons-action-bar">
+        <div className="lessons-count-title">
+          <strong>{fa ? 'درس‌های این سرفصل' : 'Lessons'}</strong>
+          <span className="sub-card-count tabular">{items.length}</span>
+        </div>
+        <div className="lessons-quick-pills">
+          <button
+            type="button"
+            className={'btn sm' + (showBuilder ? ' primary' : '')}
+            onClick={() => setShowBuilder((s) => !s)}
+          >
+            <Sparkles size={14} /> {fa ? 'ساخت درس با AI' : 'AI Lesson'}
+          </button>
+          {matchingTopics.length > 0 && (
+            <button
+              type="button"
+              className={'btn sm' + (showCurriculum ? ' primary' : '')}
+              onClick={() => setShowCurriculum((s) => !s)}
+            >
+              {fa ? `سرفصل‌های برنامه درسی (${matchingTopics.length})` : `Topics (${matchingTopics.length})`}
+            </button>
+          )}
+          <button
+            type="button"
+            className={'btn sm' + (showManual || editing ? ' primary' : '')}
+            onClick={() => setShowManual((s) => !s)}
+          >
+            <Plus size={14} /> {fa ? 'درس دستی' : 'Manual'}
+          </button>
+          {(system === 'medicine' || system === 'aesthetic') && (
+            <button
+              type="button"
+              className={'btn sm' + (showGuide ? ' primary' : '')}
+              onClick={() => setShowGuide((s) => !s)}
+            >
+              {system === 'medicine' ? (fa ? 'ساختار ۱۸‌بخشی' : '18-Part Format') : (fa ? 'ساختار ۱۵‌بخشی' : '15-Part Format')}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {showBuilder && (
+        <div className="ai-builder-box glass-in">
+          <div className="row between" style={{ marginTop: 0 }}>
+            <strong>
+              <Sparkles size={16} style={{ display: 'inline', verticalAlign: 'middle', marginInlineEnd: 6 }} />
+              {fa ? 'ساخت خودکار درس کامل + جدول + مایندمپ + استوری‌بورد با AI' : 'AI Full Lesson Generator (Tables + Mind Map + Storyboard)'}
+            </strong>
+            <label className="chk">
+              <input type="checkbox" checked={aiWeb} onChange={(e) => setAiWeb(e.target.checked)} />
+              <span>{fa ? 'جستجوی زنده وب' : 'Live Web Search'}</span>
+            </label>
+          </div>
+          <div className="row" style={{ marginBottom: 0 }}>
+            <input
+              dir="auto"
+              style={{ flex: 1, minWidth: 220 }}
+              value={aiTopic}
+              onChange={(e) => setAiTopic(e.target.value)}
+              placeholder={fa ? 'مثلاً: گایدلاین دیابت ADA 2026، آناتومی عروقی صورت، یا کشت سلول...' : 'e.g., 2026 ADA diabetes, Facial vascular anatomy, Cell culture...'}
+            />
+            <button className="btn primary" disabled={aiBusy || !aiTopic.trim()} onClick={generateFullLesson}>
+              {aiBusy ? (fa ? 'در حال نگارش و طراحی...' : 'Generating...') : (fa ? 'ساخت درس جدید' : 'Generate Lesson')}
+            </button>
+          </div>
+          {aiErr && <div className="warn" style={{ marginBottom: 0 }}>{aiErr}</div>}
+        </div>
+      )}
+
+      {(showManual || !!editing) && (
+        <div className="glass-in">
+          <div className="row between" style={{ marginTop: 0 }}>
+            <strong>{t('lessonNew')} ({fa ? 'دستی' : 'manual'})</strong>
+            <button type="button" className="btn sm" onClick={() => { setShowManual(false); setEditing(null); setD(blank); }}>{t('cancel')}</button>
+          </div>
+          <label>{t('title')}<input dir="auto" value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} /></label>
+          <label>{t('description')}<input dir="auto" value={d.description} onChange={(e) => setD({ ...d, description: e.target.value })} /></label>
+          <div className="grid2">
+            <label>{t('difficulty')}<select value={d.difficulty} onChange={(e) => setD({ ...d, difficulty: e.target.value })}>{['beginner', 'intermediate', 'advanced'].map((x) => <option key={x} value={x}>{t(x)}</option>)}</select></label>
+            <label>{t('duration')}<input type="number" value={d.durationMin} onChange={(e) => setD({ ...d, durationMin: e.target.value })} /></label>
+          </div>
+          <label>{t('objectives')}<textarea dir="auto" rows={3} value={d.objectives} onChange={(e) => setD({ ...d, objectives: e.target.value })} /></label>
+          <label>{t('content')} (Markdown)<textarea dir="auto" rows={10} className="mono" value={d.content} onChange={(e) => setD({ ...d, content: e.target.value })} /></label>
+          <label>{t('keyPoints')}<textarea dir="auto" rows={3} value={d.keyPoints} onChange={(e) => setD({ ...d, keyPoints: e.target.value })} /></label>
+          <label>{t('references')}<textarea dir="auto" rows={3} value={d.references} onChange={(e) => setD({ ...d, references: e.target.value })} /></label>
+          <div className="row">
+            <button className="btn primary" onClick={save}>{t('save')}</button>
+            {editing && <button className="btn" onClick={() => { setEditing(null); setD(blank); setShowManual(false); }}>{t('cancel')}</button>}
+          </div>
+        </div>
+      )}
+
+      {showGuide && (system === 'medicine' || system === 'aesthetic') && (
+        <div className="glass-in">
+          <strong>
+            {system === 'medicine'
+              ? (fa ? 'ساختار استاندارد ۱۸‌بخشی درس‌های پزشکی (سرپایی در برابر اورژانس)' : '18-Part Medical Lesson Structure')
+              : (fa ? 'ساختار استاندارد ۱۵‌بخشی درس‌های پزشکی زیبایی' : '15-Part Aesthetic Teaching Format')}
+          </strong>
+          <ol className="hist" style={{ fontSize: 13 }}>
+            {(system === 'medicine' ? MEDICAL_LESSON_18_SECTIONS : AESTHETIC_LESSON_15_SECTIONS).map((s) => (
+              <li key={s}>{s}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      {showCurriculum && matchingTopics.length > 0 && (
         <div className="glass-in">
           <div className="row between" style={{ marginTop: 0 }}>
             <strong>{fa ? 'سرفصل‌های برنامه درسی شخصی و اتصالات بین‌رشته‌ای' : 'Curriculum Records & Interdisciplinary Cross-Links'}</strong>
@@ -471,7 +592,13 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
                         <option key={k} value={k}>{fa ? STATUS_META[k].fa : STATUS_META[k].en}</option>
                       ))}
                     </select>
-                    <button className="btn sm" onClick={() => setAiTopic(fa ? tp.titleFa : tp.titleEn)}>
+                    <button
+                      className="btn sm"
+                      onClick={() => {
+                        setAiTopic(fa ? tp.titleFa : tp.titleEn);
+                        setShowBuilder(true);
+                      }}
+                    >
                       {fa ? 'انتخاب برای ساخت درس' : 'Use Topic'}
                     </button>
                   </div>
@@ -496,87 +623,34 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
         </div>
       )}
 
-      {(system === 'medicine' || system === 'aesthetic') && (
-        <details className="glass-in">
-          <summary>
-            {system === 'medicine'
-              ? (fa ? 'ساختار استاندارد ۱۸‌بخشی درس‌های پزشکی (سرپایی در برابر اورژانس)' : '18-Part Medical Lesson Structure')
-              : (fa ? 'ساختار استاندارد ۱۵‌بخشی درس‌های پزشکی زیبایی' : '15-Part Aesthetic Teaching Format')}
-          </summary>
-          <ol className="hist" style={{ fontSize: 13 }}>
-            {(system === 'medicine' ? MEDICAL_LESSON_18_SECTIONS : AESTHETIC_LESSON_15_SECTIONS).map((s) => (
-              <li key={s}>{s}</li>
-            ))}
-          </ol>
-        </details>
+      {/* Lessons Showcase Grid IMMEDIATELY Visible Under Sub-section Header */}
+      {items.length === 0 ? (
+        <div className="glass-in">
+          <p className="muted" style={{ margin: 0 }}>{t('empty')}</p>
+        </div>
+      ) : (
+        <div className="lesson-showcase-grid">
+          {items.map((l: any) => (
+            <button key={l.id} type="button" className="lesson-card-rich" onClick={() => { setViewId(l.id); setLessonMode('read'); }}>
+              <div className="lesson-card-img">
+                <img src={l.imageUrl || resolveLessonImage(l.system, l.sub, l.title)} alt={l.title} referrerPolicy="no-referrer" />
+                <div className="cinema-scrim" />
+                <span className="lesson-card-meta">
+                  {t(l.difficulty)} · {l.durationMin} {t('min')}
+                  {l.done ? ' · ✓' : ''}
+                </span>
+              </div>
+              <div className="lesson-card-content">
+                <b dir="auto">{l.title}</b>
+                <p dir="auto" className="muted sm">{l.description}</p>
+                <span className="lesson-card-features">
+                  {fa ? 'جدول‌بندی · مایندمپ گرافیکی · حالت داستانی' : 'Tables · Mind Map · Story Mode'}
+                </span>
+              </div>
+            </button>
+          ))}
+        </div>
       )}
-
-      <div className="ai-builder-box glass-in">
-        <div className="row between" style={{ marginTop: 0 }}>
-          <strong>
-            <Sparkles size={16} style={{ display: 'inline', verticalAlign: 'middle', marginInlineEnd: 6 }} />
-            {fa ? 'ساخت خودکار درس کامل + جدول + مایندمپ + استوری‌بورد با AI' : 'AI Full Lesson Generator (Tables + Mind Map + Storyboard)'}
-          </strong>
-          <label className="chk">
-            <input type="checkbox" checked={aiWeb} onChange={(e) => setAiWeb(e.target.checked)} />
-            <span>{fa ? 'جستجوی زنده وب' : 'Live Web Search'}</span>
-          </label>
-        </div>
-        <div className="row" style={{ marginBottom: 0 }}>
-          <input
-            dir="auto"
-            style={{ flex: 1, minWidth: 220 }}
-            value={aiTopic}
-            onChange={(e) => setAiTopic(e.target.value)}
-            placeholder={fa ? 'مثلاً: گایدلاین دیابت ADA 2026، آناتومی عروقی صورت، یا کشت سلول...' : 'e.g., 2026 ADA diabetes, Facial vascular anatomy, Cell culture...'}
-          />
-          <button className="btn primary" disabled={aiBusy || !aiTopic.trim()} onClick={generateFullLesson}>
-            {aiBusy ? (fa ? 'در حال نگارش و طراحی...' : 'Generating...') : (fa ? 'ساخت درس جدید' : 'Generate Lesson')}
-          </button>
-        </div>
-        {aiErr && <div className="warn" style={{ marginBottom: 0 }}>{aiErr}</div>}
-      </div>
-
-      <details className="glass-in" open={!!editing}>
-        <summary><Plus size={14} style={{ display: 'inline', verticalAlign: 'middle' }} /> {t('lessonNew')} ({fa ? 'دستی' : 'manual'})</summary>
-        <label>{t('title')}<input dir="auto" value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} /></label>
-        <label>{t('description')}<input dir="auto" value={d.description} onChange={(e) => setD({ ...d, description: e.target.value })} /></label>
-        <div className="grid2">
-          <label>{t('difficulty')}<select value={d.difficulty} onChange={(e) => setD({ ...d, difficulty: e.target.value })}>{['beginner', 'intermediate', 'advanced'].map((x) => <option key={x} value={x}>{t(x)}</option>)}</select></label>
-          <label>{t('duration')}<input type="number" value={d.durationMin} onChange={(e) => setD({ ...d, durationMin: e.target.value })} /></label>
-        </div>
-        <label>{t('objectives')}<textarea dir="auto" rows={3} value={d.objectives} onChange={(e) => setD({ ...d, objectives: e.target.value })} /></label>
-        <label>{t('content')} (Markdown)<textarea dir="auto" rows={10} className="mono" value={d.content} onChange={(e) => setD({ ...d, content: e.target.value })} /></label>
-        <label>{t('keyPoints')}<textarea dir="auto" rows={3} value={d.keyPoints} onChange={(e) => setD({ ...d, keyPoints: e.target.value })} /></label>
-        <label>{t('references')}<textarea dir="auto" rows={3} value={d.references} onChange={(e) => setD({ ...d, references: e.target.value })} /></label>
-        <div className="row">
-          <button className="btn primary" onClick={save}>{t('save')}</button>
-          {editing && <button className="btn" onClick={() => { setEditing(null); setD(blank); }}>{t('cancel')}</button>}
-        </div>
-      </details>
-
-      {items.length === 0 && <p className="muted">{t('empty')}</p>}
-      <div className="lesson-showcase-grid">
-        {items.map((l: any) => (
-          <button key={l.id} type="button" className="lesson-card-rich" onClick={() => { setViewId(l.id); setLessonMode('read'); }}>
-            <div className="lesson-card-img">
-              <img src={l.imageUrl || resolveLessonImage(l.system, l.sub, l.title)} alt={l.title} referrerPolicy="no-referrer" />
-              <div className="cinema-scrim" />
-              <span className="lesson-card-meta">
-                {t(l.difficulty)} · {l.durationMin} {t('min')}
-                {l.done ? ' · ✓' : ''}
-              </span>
-            </div>
-            <div className="lesson-card-content">
-              <b dir="auto">{l.title}</b>
-              <p dir="auto" className="muted sm">{l.description}</p>
-              <span className="lesson-card-features">
-                {fa ? 'جدول‌بندی · مایندمپ گرافیکی · حالت داستانی' : 'Tables · Mind Map · Story Mode'}
-              </span>
-            </div>
-          </button>
-        ))}
-      </div>
     </div>
   );
 }
@@ -688,6 +762,16 @@ export default function SubjectPage({ system, sub }: { system: string; sub: stri
           <span className="subject-current-title">{currentSub[lang]}</span>
         </div>
         <div className="subject-actions-cluster">
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => {
+              setWorkspaceCat('ai');
+              setSubTab('docs');
+            }}
+          >
+            {fa ? 'آپلود کتاب / فایل' : 'Upload File'}
+          </button>
           <button
             type="button"
             className="subject-portal-btn"

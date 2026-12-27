@@ -203,9 +203,35 @@ export default function LibraryPage({
         ))}
       </div>
 
-      <details className="glass-in">
-        <summary>＋ {fa ? 'افزودن کتاب، مقاله، گایدلاین یا فایل PDF/DOCX' : 'Add Source / Upload PDF, DOCX, Book, or Link'}</summary>
-        <div className="grid2">
+      <section
+        className="glass-in lumi-upload-zone"
+        onDragOver={(e) => {
+          e.preventDefault();
+          e.currentTarget.classList.add('drag');
+        }}
+        onDragLeave={(e) => e.currentTarget.classList.remove('drag')}
+        onDrop={(e) => {
+          e.preventDefault();
+          e.currentTarget.classList.remove('drag');
+          onFiles(e.dataTransfer.files);
+        }}
+      >
+        <div className="row between" style={{ marginTop: 0, alignItems: 'center' }}>
+          <div>
+            <b style={{ fontSize: 15, color: '#ffe8b5' }}>
+              ⬆ {fa ? 'آپلود کتاب، جزوه یا فایل آموزشی (PDF, DOCX, TXT, MD, تصویر)' : 'Upload Book or Study File (PDF, DOCX, TXT, MD, Image)'}
+            </b>
+            <div className="muted sm">
+              {fa
+                ? 'فایل را اینجا بکشید و رها کنید یا دکمه انتخاب را بزنید — متن به‌صورت خودکار استخراج و ذخیره می‌شود.'
+                : 'Drag and drop files here or click Choose File to extract and save text locally.'}
+            </div>
+          </div>
+          <button type="button" className="btn primary" onClick={() => fileRef.current?.click()}>
+            ⬆ {fa ? 'انتخاب فایل / کتاب' : 'Choose File / Book'}
+          </button>
+        </div>
+        <div className="grid2" style={{ marginTop: 10 }}>
           <label>
             {t('category')}
             <select value={upCat} onChange={(e) => setUpCat(e.target.value)}>
@@ -223,11 +249,6 @@ export default function LibraryPage({
             </select>
           </label>
         </div>
-        <div className="row">
-          <button className="btn primary" onClick={() => fileRef.current?.click()}>
-            ⬆ {t('upload')} (PDF, DOCX, TXT, MD, image)
-          </button>
-        </div>
         <input
           ref={fileRef}
           hidden
@@ -239,19 +260,22 @@ export default function LibraryPage({
             e.target.value = '';
           }}
         />
-        <div className="row">
-          <input dir="auto" placeholder={fa ? 'عنوان لینک/منبع' : 'Source title'} value={linkTitle} onChange={(e) => setLinkTitle(e.target.value)} />
-          <input dir="ltr" placeholder="https://..." value={link} onChange={(e) => setLink(e.target.value)} />
-          <button className="btn" onClick={addLink}>{t('addLink')}</button>
-        </div>
-        <div className="row">
-          <input dir="auto" placeholder={t('title')} value={noteT} onChange={(e) => setNoteT(e.target.value)} />
-          <input dir="auto" placeholder={t('content')} value={noteB} onChange={(e) => setNoteB(e.target.value)} />
-          <button className="btn" onClick={addNote}>{t('addNote')}</button>
-        </div>
-        {busy && <div className="muted">⏳ {busy}</div>}
-        {err && <div className="warn">{err}</div>}
-      </details>
+        <details style={{ marginTop: 10 }}>
+          <summary className="sm muted">{fa ? '＋ یا افزودن لینک / یادداشت دستی' : '+ Or add web link / manual note'}</summary>
+          <div className="row" style={{ marginTop: 8 }}>
+            <input dir="auto" placeholder={fa ? 'عنوان لینک/منبع' : 'Source title'} value={linkTitle} onChange={(e) => setLinkTitle(e.target.value)} />
+            <input dir="ltr" placeholder="https://..." value={link} onChange={(e) => setLink(e.target.value)} />
+            <button type="button" className="btn" onClick={addLink}>{t('addLink')}</button>
+          </div>
+          <div className="row">
+            <input dir="auto" placeholder={t('title')} value={noteT} onChange={(e) => setNoteT(e.target.value)} />
+            <input dir="auto" placeholder={t('content')} value={noteB} onChange={(e) => setNoteB(e.target.value)} />
+            <button type="button" className="btn" onClick={addNote}>{t('addNote')}</button>
+          </div>
+        </details>
+        {busy && <div className="muted" style={{ marginTop: 6 }}>⏳ {busy}</div>}
+        {err && <div className="warn" style={{ marginTop: 6 }}>{err}</div>}
+      </section>
 
       {list.length === 0 && <p className="muted">{t('empty')}</p>}
       <div className="lib-grid">

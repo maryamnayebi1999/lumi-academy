@@ -11,6 +11,8 @@ import {
 } from './aiExecCore';
 import { extractJson, toMarkdown, validate } from '../ai/validate';
 import { ACTIONS } from '../ai/prompts';
+import { resolveLessonImage } from '../data/seedContent';
+import { stripLeakedCodeOrJson } from './lessonSanitizer';
 
 export interface AutonomousExecutionParams {
   actionId: string;
@@ -146,6 +148,13 @@ export async function executeLumiAiAction(params: AutonomousExecutionParams): Pr
       sources.slice(0, 4).forEach((s) => refs.push(`${s.title || s.url} — ${s.url}`));
 
       const newId = uid();
+      const fetchedImages = Array.isArray(data.images) ? data.images : [];
+      const primaryImage =
+        resolveLessonImage(sys, sub, `${gen.title || ''} ${topicText}`) ||
+        fetchedImages[0]?.url;
+      const cleanContent = stripLeakedCodeOrJson(gen.content || '', {
+        allowCode: sys === 'programming' || sys === 'ai',
+      });
       await put('lessons', {
         id: newId,
         system: sys,
@@ -153,13 +162,16 @@ export async function executeLumiAiAction(params: AutonomousExecutionParams): Pr
         title: gen.title || topicText.slice(0, 90),
         description: gen.description || '',
         difficulty: gen.difficulty || difficulty,
-        durationMin: Number(gen.durationMin) || 30,
+        durationMin: Number(gen.durationMin) || 35,
         objectives: Array.isArray(gen.objectives) ? gen.objectives : [],
-        content: gen.content || '',
+        content: cleanContent,
         keyPoints: Array.isArray(gen.keyPoints) ? gen.keyPoints : [],
         references: refs,
         mindMap: gen.mindMap,
         slides: Array.isArray(gen.slides) ? gen.slides : [],
+        imageUrl: primaryImage,
+        imageCaption: gen.title || topicText.slice(0, 90),
+        galleryImages: fetchedImages,
         done: false,
         created: todayStr,
         source: 'lumi-ai-auto',
@@ -172,7 +184,7 @@ export async function executeLumiAiAction(params: AutonomousExecutionParams): Pr
         actionId: act,
         savedType: 'lesson',
         title: gen.title || topicText.slice(0, 90),
-        markdownPreview: `${gen.description || ''}\n\n${String(gen.content || '').slice(0, 1200)}`,
+        markdownPreview: `${gen.description || ''}\n\n${cleanContent.slice(0, 1200)}`,
         sources,
         countSaved: 1,
         savedId: newId,

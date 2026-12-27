@@ -1,10 +1,11 @@
 import { Fragment, ReactNode, useState } from 'react';
 import { ChartBlock, DiagramBlock } from './VisualDiagrams';
+import { stripLeakedCodeOrJson } from '../lib/lessonSanitizer';
 
 export interface TextHighlight {
   id: string;
   quote: string;
-  color: 'amber' | 'mint' | 'violet';
+  color: 'amber' | 'mint' | 'violet' | 'rose';
 }
 
 function applyHighlights(chunk: string, highlights: TextHighlight[], keyBase: string): ReactNode {
@@ -87,8 +88,9 @@ function MdFigure({ src, alt }: { src: string; alt: string }) {
   );
 }
 
-export function Markdown({ text, highlights = [] }: { text: string; highlights?: TextHighlight[] }) {
-  const lines = (text || '').replace(/\r/g, '').split('\n');
+export function Markdown({ text, highlights = [], allowCode = false }: { text: string; highlights?: TextHighlight[]; allowCode?: boolean }) {
+  const safeText = stripLeakedCodeOrJson(text || '', { allowCode });
+  const lines = safeText.replace(/\r/g, '').split('\n');
   const out: ReactNode[] = [];
   let i = 0;
   let k = 0;
@@ -105,6 +107,11 @@ export function Markdown({ text, highlights = [] }: { text: string; highlights?:
         out.push(<ChartBlock key={k++} raw={blockText} />);
       } else if (lang === 'diagram') {
         out.push(<DiagramBlock key={k++} raw={blockText} />);
+      } else if (lang === 'markdown' || lang === 'md') {
+        out.push(<Markdown key={k++} text={blockText} highlights={highlights} allowCode={allowCode} />);
+      } else if (lang === 'json' && !allowCode) {
+        // Never render leaked raw JSON blobs inside clinical lessons
+        continue;
       } else {
         out.push(<pre key={k++} dir="ltr" className="md-pre">{blockText}</pre>);
       }

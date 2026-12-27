@@ -2,6 +2,12 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
+import {
+  buildFallbackMindMap,
+  EducationalImageHit,
+  extractLessonImageQuery,
+  stripLeakedCodeOrJson,
+} from './src/lib/lessonSanitizer';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -233,11 +239,64 @@ async function runLiveWebSearch(query: string, maxPerSource = 3): Promise<{
   };
 }
 
+async function fetchEducationalImages(rawQuery: string, system = 'medicine', max = 3): Promise<EducationalImageHit[]> {
+  const q = extractLessonImageQuery(rawQuery, system);
+  if (!q) return [];
+  try {
+    const apiUrl =
+      `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6` +
+      `&gsrsearch=${encodeURIComponent(`${q} filetype:bitmap`)}&gsrlimit=10` +
+      `&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=1024&format=json&origin=*`;
+    const resp = await fetch(apiUrl, {
+      headers: { 'User-Agent': 'LUMI-Academy/1.0 (https://lumi.academy; support@lumi.academy)' },
+      signal: AbortSignal.timeout(5500),
+    });
+    if (!resp.ok) return [];
+    const data: any = await resp.json();
+    const pages = Object.values(data?.query?.pages || {}) as any[];
+    const hits: EducationalImageHit[] = [];
+    for (const p of pages) {
+      const info = p?.imageinfo?.[0];
+      if (!info) continue;
+      const mime = String(info.mime || '');
+      if (!/^image\/(jpeg|png|webp)$/i.test(mime)) continue;
+      const w = Number(info.width || 0);
+      const h = Number(info.height || 0);
+      if (w < 420 || h < 260) continue;
+      const title = String(p.title || '')
+        .replace(/^File:/i, '')
+        .replace(/\.(jpg|jpeg|png|webp)$/i, '')
+        .replace(/_/g, ' ')
+        .trim();
+      if (/logo|icon|flag|map|coat of arms|portrait|signature|stamp|seal|diagram_blank|book cover/i.test(title)) {
+        continue;
+      }
+      const url = info.thumburl || info.url;
+      if (!url || !/^https:\/\//i.test(url)) continue;
+      const artist = stripHtml(info.extmetadata?.Artist?.value || '').slice(0, 70);
+      const desc = stripHtml(info.extmetadata?.ImageDescription?.value || '').slice(0, 140);
+      hits.push({
+        url,
+        title: desc && desc.length > 10 && desc.length < 110 ? desc : title,
+        attribution: artist ? `Wikimedia Commons · ${artist}` : 'Wikimedia Commons',
+        sourceUrl: info.descriptionurl || '',
+      });
+      if (hits.length >= max) break;
+    }
+    return hits;
+  } catch {
+    return [];
+  }
+}
+
 async function createInteractionResilient(
   ai: GoogleGenAI,
-  params: Record<string, any>
+  params: Record<string, any>,
+  preferQuality = false
 ): Promise<{ interaction: any; modelUsed: string }> {
-  const models = ['gemini-3.5-flash-lite', 'gemini-helium'];
+  const models = preferQuality
+    ? ['gemini-helium', 'gemini-3.5-flash-lite']
+    : ['gemini-3.5-flash-lite', 'gemini-helium'];
   let lastErr: any;
   for (const model of models) {
     try {
@@ -290,6 +349,18 @@ async function createServer() {
       if (!q) return res.status(400).json({ error: 'Query is required.' });
       const result = await runLiveWebSearch(q, 4);
       res.json(result);
+    } catch (err) {
+      handleAiError(res, err);
+    }
+  });
+
+  app.post('/api/web/images', async (req, res) => {
+    try {
+      const q = String(req.body?.query || '').trim();
+      const system = String(req.body?.system || 'medicine').trim();
+      if (!q) return res.status(400).json({ error: 'Query is required.' });
+      const images = await fetchEducationalImages(q, system, Math.min(6, Math.max(1, Number(req.body?.max) || 4)));
+      res.json({ images });
     } catch (err) {
       handleAiError(res, err);
     }
@@ -456,105 +527,239 @@ async function createServer() {
       });
     }
     try {
-      const { topic, system = 'medicine', level = 'intermediate', lang = 'fa', useWebSearch = false } = req.body || {};
+      const { topic, system = 'medicine', level = 'intermediate', lang = 'fa', useWebSearch = true } = req.body || {};
       if (!topic || typeof topic !== 'string' || !topic.trim()) {
         return res.status(400).json({ error: 'Topic is required.' });
       }
+      const cleanTopic = topic.trim();
 
-      let webSources: LiveWebSource[] = [];
-      let webContext = '';
-      if (useWebSearch) {
-        const webRes = await runLiveWebSearch(`${topic.trim()} ${system}`, 3);
-        webContext = webRes.summaryText;
-        webSources = webRes.sources;
-      }
+      // Step 1: Fetch real web evidence & Wikimedia medical images in parallel
+      const [webResult, fetchedImages] = await Promise.all([
+        useWebSearch ? runLiveWebSearch(`${cleanTopic} ${system} guideline`, 3) : Promise.resolve({ summaryText: '', sources: [] as LiveWebSource[] }),
+        fetchEducationalImages(cleanTopic, system, 3),
+      ]);
+      const webSources = webResult.sources || [];
+      const webContext = webResult.summaryText || '';
 
       const templateHint =
         system === 'medicine'
-          ? 'Follow the 18-part clinical template (Objectives, Definition, Pathophysiology, Epidemiology, Presentation, Differential, Diagnostic Algorithm, Labs/Imaging, Outpatient vs Emergency Treatment, Pharmacology/Precautions, Red Flags, Admission/Referral, Follow-up, Pearls, Mistakes, Case Scenario, MCQs, Summary) with comparison tables.'
+          ? `Write a COMPLETE, zero-to-100, physician-grade clinical textbook lesson following ALL 18 structured Markdown sections (use ## headings):
+1. اهداف یادگیری بالینی (Learning Objectives)
+2. تعریف دقیق و طبقه‌بندی بر اساس آخرین گایدلاین‌ها (Latest Guideline Definition & Classification — e.g., ADA 2025/2026, ESH/ESC/AHA 2025, Surviving Sepsis, IDSA, GOLD, etc. — name society & year accurately)
+3. پاتوفیزیولوژی و مکانیسم مولکولی/بالینی (Pathophysiology)
+4. اپیدمیولوژی، عوامل خطر و پیشگیری
+5. تظاهرات بالینی و شرح حال/معاینه هدفمند
+6. تشخیص افتراقی (Differential Diagnosis — include a Markdown comparison table!)
+7. الگوریتم تشخیصی گام‌به‌گام (Step-by-step Diagnostic Algorithm)
+8. تفسیر آزمایش‌ها و تصویربرداری (Labs, ECG, CT/MRI/Ultrasound Findings — include a Markdown table of key findings!)
+9. درمان سرپایی در برابر درمان اورژانس/بستری (Outpatient vs Emergency Management — ALWAYS separated cleanly in a Markdown table!)
+10. فارماکولوژی، دوزها و ملاحظات بارداری/کلیه/کبد (Do NOT fabricate uncertain doses — mark "نیازمند تأیید در منبع رسمی" if uncertain)
+11. علائم هشدار و Red Flags فوری
+12. اندیکاسیون‌های بستری، ICU و ارجاع
+13. پیگیری، پایش و آموزش بیمار
+14. نکات طلایی بالینی (High-Yield Pearls)
+15. اشتباهات رایج پزشکان (Common Pitfalls)
+16. یک کیس بالینی کامل با شرح‌حال، یافته‌ها و تصمیم‌گیری گام‌به‌گام
+17. سه سؤال چهارگزینه‌ای (MCQ) استاندارد آزمون با پاسخ تشریحی
+18. خلاصه اجرایی و چک‌لیست تصمیم‌گیری بالینی سریع`
           : system === 'aesthetic'
-          ? 'Follow the 15-part aesthetic template (MOA, Formulation, Evidence vs Consensus, Patient Selection, Contraindications, Facial Anatomy, Planning, Product Comparison Table, Expected Outcomes, Adverse Effects, Complications/Emergency, Educational vs Approved Label note, Post-care, Consultation, References).'
+          ? `Write a COMPLETE, physician-grade aesthetic medicine textbook lesson with ALL 15 Markdown sections:
+1. مکانیسم اثر (MOA) و علم پایه
+2. فرمولاسیون و ویژگی‌های بیوفیزیکی/رئولوژیک (G′, cohesivity, dilution)
+3. شواهد علمی در برابر اجماع بالینی (Evidence vs Consensus)
+4. انتخاب مناسب بیمار و ارزیابی قبل از تزریق
+5. کنترااندیکاسیون‌های مطلق و نسبی
+6. آناتومی ۵ لایه صورت و شریان‌های پرخطر (Danger Zones)
+7. طراحی درمان و انتخاب عمق/وسیله (سوزن در برابر کانولا)
+8. جدول مقایسه علمی محصولات/تکنیک‌ها
+9. نتایج مورد انتظار و زمان شروع/ماندگاری اثر
+10. عوارض شایع و مدیریت آن‌ها
+11. عوارض اورژانسی (به‌ویژه انسداد عروقی و پروتکل هیالورونیداز)
+12. تفکیک آموزش علمی از برچسب تأییدشده محصول و آموزش عملی تحت نظارت
+13. مراقبت‌های پس از اقدام (Post-Care)
+14. سناریوی مشاوره و رضایت آگاهانه بیمار
+15. نکات کلیدی و مراجع معتبر`
           : system === 'biomedical'
-          ? 'Include molecular mechanisms, laboratory workflows from zero (safety, sterile technique, controls, limitations, interpretation) and comparison tables.'
-          : 'Write step-by-step from fundamentals to applied mastery with comparison tables, practical exercises, and common mistakes.';
+          ? `Write a COMPLETE zero-to-100 biomedical & wet-lab textbook lesson: molecular mechanisms, step-by-step SOP workflow (biosafety, sterile technique, controls, replicates, troubleshooting), Markdown comparison tables, clinical/PhD translation, common mistakes, and 3 MCQ questions with answers.`
+          : `Write a COMPLETE zero-to-100 structured textbook lesson from fundamentals to applied mastery with clear ## headings, Markdown comparison tables, concrete worked examples, common mistakes, and 3 practice questions with solutions.`;
 
-      const { interaction } = await createInteractionResilient(ai, {
-        model: 'gemini-helium',
-        input: `Create a complete, publication-grade interactive lesson about: "${topic.trim()}" (domain: ${system}, difficulty: ${level}, language: ${lang === 'fa' ? 'Persian with English medical/tech terms in parentheses' : 'English'}).\n${webContext ? `Verified live web evidence:\n${webContext.slice(0, 4500)}` : ''}`,
-        system_instruction: `${LEARNER_PROFILE_PROMPT}\n${templateHint}\nReturn markdown content with rich comparison tables, at least 1 structured \`\`\`diagram fenced JSON block ({"type":"flow","title":"...","steps":[{"title":"...","detail":"..."}]}) and when quantitative metrics exist 1 \`\`\`chart fenced JSON block ({"type":"bar","title":"...","unit":"...","data":[{"label":"...","value":80}]}), objectives, keyPoints, verifiable references (no fabricated DOIs), a 4-branch mindMap, and 4 cinema slides.`,
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: {
-            type: 'object',
-            properties: {
-              title: { type: 'string' },
-              description: { type: 'string' },
-              difficulty: { type: 'string' },
-              durationMin: { type: 'number' },
-              objectives: { type: 'array', items: { type: 'string' } },
-              content: { type: 'string' },
-              keyPoints: { type: 'array', items: { type: 'string' } },
-              references: { type: 'array', items: { type: 'string' } },
-              mindMap: {
+      const isCoding = system === 'programming' || system === 'ai';
+      const noRawJsonRule = isCoding
+        ? 'Only use fenced code blocks for clean Python/TypeScript/SQL examples — never dump raw JSON metadata objects or lesson wrappers.'
+        : 'CRITICAL FORMATTING RULE: Output PURE, publication-grade readable Markdown prose and Markdown tables ONLY. NEVER output ANY fenced code blocks (no ```json, no ```diagram, no ```chart, no raw JSON braces { ... }).';
+
+      const langDirective =
+        lang === 'fa'
+          ? 'Write in rich, fluent, publication-grade scientific Persian with English medical/technical terminology in parentheses. Never truncate sections.'
+          : 'Write in rich, fluent, publication-grade academic English. Never truncate sections.';
+
+      const proseInput = [
+        `Topic: "${cleanTopic}" (Domain: ${system}, Target Level: ${level}).`,
+        langDirective,
+        webContext ? `Verified Live Scientific Evidence Retrieved Now (integrate accurately; never fabricate DOIs/PMIDs):\n${webContext.slice(0, 4800)}` : '',
+        fetchedImages.length > 0
+          ? `Reference Educational Images Retrieved for This Lesson (refer to them clinically where relevant — do NOT print raw URLs inside prose; the app embeds them neatly):\n${fetchedImages.map((img, idx) => `${idx + 1}. ${img.title}`).join('\n')}`
+          : '',
+        'Deliver the FULL lesson thoroughly from start to finish. Do not summarize or skip sections.',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+      // Call A (pure Markdown prose, preferred quality model) + Call B (compact metadata/mindmap/slides JSON) in parallel!
+      const [proseSettled, metaSettled] = await Promise.allSettled([
+        createInteractionResilient(
+          ai,
+          {
+            input: proseInput,
+            system_instruction: `${LEARNER_PROFILE_PROMPT}\n\n${templateHint}\n\n${noRawJsonRule}`,
+          },
+          true
+        ),
+        createInteractionResilient(
+          ai,
+          {
+            input: `Create concise structured metadata, mind map, and 4 cinema slides for the lesson topic: "${cleanTopic}" (domain: ${system}, difficulty: ${level}, language: ${lang === 'fa' ? 'Persian with English terms in parentheses' : 'English'}).`,
+            system_instruction: `${LEARNER_PROFILE_PROMPT}\nReturn ONLY compact JSON metadata — do NOT include the full lesson body text.`,
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: {
                 type: 'object',
                 properties: {
-                  id: { type: 'string' },
-                  label: { type: 'string' },
-                  detail: { type: 'string' },
-                  children: {
+                  title: { type: 'string' },
+                  description: { type: 'string' },
+                  difficulty: { type: 'string' },
+                  durationMin: { type: 'number' },
+                  objectives: { type: 'array', items: { type: 'string' } },
+                  keyPoints: { type: 'array', items: { type: 'string' } },
+                  references: { type: 'array', items: { type: 'string' } },
+                  imageKeywords: { type: 'string' },
+                  mindMap: {
+                    type: 'object',
+                    properties: {
+                      id: { type: 'string' },
+                      label: { type: 'string' },
+                      detail: { type: 'string' },
+                      children: {
+                        type: 'array',
+                        items: {
+                          type: 'object',
+                          properties: {
+                            id: { type: 'string' },
+                            label: { type: 'string' },
+                            detail: { type: 'string' },
+                            color: { type: 'string' },
+                            children: {
+                              type: 'array',
+                              items: {
+                                type: 'object',
+                                properties: {
+                                  id: { type: 'string' },
+                                  label: { type: 'string' },
+                                  detail: { type: 'string' },
+                                  pearl: { type: 'string' },
+                                },
+                                required: ['id', 'label', 'detail'],
+                              },
+                            },
+                          },
+                          required: ['id', 'label', 'detail', 'children'],
+                        },
+                      },
+                    },
+                    required: ['id', 'label', 'detail', 'children'],
+                  },
+                  slides: {
                     type: 'array',
                     items: {
                       type: 'object',
                       properties: {
-                        id: { type: 'string' },
-                        label: { type: 'string' },
-                        detail: { type: 'string' },
-                        color: { type: 'string' },
-                        children: {
-                          type: 'array',
-                          items: {
-                            type: 'object',
-                            properties: {
-                              id: { type: 'string' },
-                              label: { type: 'string' },
-                              detail: { type: 'string' },
-                              pearl: { type: 'string' },
-                            },
-                            required: ['id', 'label', 'detail'],
-                          },
-                        },
+                        title: { type: 'string' },
+                        narration: { type: 'string' },
+                        bulletPoints: { type: 'array', items: { type: 'string' } },
+                        formulaOrKey: { type: 'string' },
                       },
-                      required: ['id', 'label', 'detail', 'children'],
+                      required: ['title', 'narration', 'bulletPoints'],
                     },
                   },
                 },
-                required: ['id', 'label', 'detail', 'children'],
-              },
-              slides: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    title: { type: 'string' },
-                    narration: { type: 'string' },
-                    bulletPoints: { type: 'array', items: { type: 'string' } },
-                    formulaOrKey: { type: 'string' },
-                  },
-                  required: ['title', 'narration', 'bulletPoints'],
-                },
+                required: ['title', 'description', 'difficulty', 'durationMin', 'objectives', 'keyPoints', 'references', 'mindMap', 'slides'],
               },
             },
-            required: ['title', 'description', 'difficulty', 'durationMin', 'objectives', 'content', 'keyPoints', 'references', 'mindMap', 'slides'],
           },
-        },
-      });
+          false
+        ),
+      ]);
 
-      const lesson = safeJsonParse(interaction.output_text);
-      if (!lesson) {
-        return res.status(502).json({ error: 'Could not parse generated lesson JSON.' });
+      if (proseSettled.status !== 'fulfilled' || !proseSettled.value.interaction?.output_text?.trim()) {
+        throw (proseSettled as PromiseRejectedResult)?.reason || new Error('Could not generate lesson content.');
       }
-      res.json({ lesson, sources: webSources });
+
+      const rawProse = proseSettled.value.interaction.output_text;
+      let cleanContent = stripLeakedCodeOrJson(rawProse, { allowCode: isCoding });
+
+      // Parse metadata safely (fallback gracefully if Call B failed so the full lesson is ALWAYS returned!)
+      const meta =
+        metaSettled.status === 'fulfilled'
+          ? safeJsonParse(metaSettled.value.interaction?.output_text, null)
+          : null;
+
+      // If metadata suggested better English imageKeywords and we had none, try a quick second lookup
+      let finalImages = fetchedImages;
+      if (finalImages.length === 0 && meta?.imageKeywords) {
+        finalImages = await fetchEducationalImages(meta.imageKeywords, system, 3);
+      }
+
+      // Embed up to 2 crisp retrieved Wikimedia educational images inside the lesson content!
+      if (finalImages.length > 0 && !/!\[[^\]]*\]\(https?:\/\//.test(cleanContent)) {
+        const figHeader = lang === 'fa' ? '\n\n## تصاویر علمی و مرجع بالینی\n\n' : '\n\n## Reference Educational Images\n\n';
+        const figMarkdown = finalImages
+          .slice(0, 2)
+          .map((img) => `![${img.title} (${img.attribution || 'Wikimedia Commons'})](${img.url})`)
+          .join('\n\n');
+        cleanContent = `${cleanContent}${figHeader}${figMarkdown}`;
+      }
+
+      const title = meta?.title || cleanTopic.slice(0, 96);
+      const description =
+        meta?.description ||
+        (lang === 'fa'
+          ? `درس جامع علمی و بالینی درباره «${cleanTopic}» بر اساس آخرین گایدلاین‌ها`
+          : `Comprehensive physician-grade lesson on ${cleanTopic}`);
+      const objectives = Array.isArray(meta?.objectives) && meta.objectives.length > 0 ? meta.objectives : [];
+      const keyPoints = Array.isArray(meta?.keyPoints) && meta.keyPoints.length > 0 ? meta.keyPoints : [];
+      const references = Array.isArray(meta?.references) ? [...meta.references] : [];
+      const mindMap = meta?.mindMap?.children?.length
+        ? meta.mindMap
+        : buildFallbackMindMap(title, description, keyPoints);
+      const slides =
+        Array.isArray(meta?.slides) && meta.slides.length > 0
+          ? meta.slides
+          : [
+              {
+                title,
+                narration: description,
+                bulletPoints: objectives.length > 0 ? objectives.slice(0, 4) : keyPoints.slice(0, 4),
+              },
+            ];
+
+      res.json({
+        lesson: {
+          title,
+          description,
+          difficulty: meta?.difficulty || level,
+          durationMin: Number(meta?.durationMin) || 35,
+          objectives,
+          content: cleanContent,
+          keyPoints,
+          references,
+          mindMap,
+          slides,
+        },
+        sources: webSources,
+        images: finalImages,
+        modelUsed: proseSettled.value.modelUsed,
+      });
     } catch (err) {
       handleAiError(res, err);
     }
@@ -955,8 +1160,17 @@ Primary output language: ${lang === 'fa' ? 'Persian with English terms in parent
     app.use(vite.middlewares);
   } else {
     const distDir = path.join(__dirname, 'dist');
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          if (/(?:index\.html|sw\.js|manifest\.webmanifest)$/.test(filePath)) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+          }
+        },
+      })
+    );
     app.use((_req, res) => {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

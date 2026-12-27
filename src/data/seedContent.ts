@@ -13,6 +13,10 @@ import eduDiabetesCardiorenalImg from '../assets/images/edu_diabetes_cardiorenal
 import eduSepticShockImg from '../assets/images/edu_septic_shock_microcirculation_1798284467626.jpg';
 import eduHyaluronicSkinImg from '../assets/images/edu_hyaluronic_rheology_skin_1798284467197.jpg';
 import eduMedicalAiImg from '../assets/images/edu_medical_ai_pipeline_1798284468121.jpg';
+import eduCtScanImg from '../assets/images/edu_ct_scan_clinical_1798358646065.jpg';
+import eduEcgArrhythmiaImg from '../assets/images/edu_ecg_arrhythmia_panel_1798358647845.jpg';
+import eduFacialLayersImg from '../assets/images/edu_facial_injection_layers_1798358648328.jpg';
+import eduBurnsImg from '../assets/images/edu_burns_parkland_dermatology_1798358648232.jpg';
 import { MindMapNode } from '../lib/learning';
 import { newSM2 } from '../lib/sm2';
 import { today } from '../lib/util';
@@ -65,15 +69,19 @@ export const SUBJECT_IMAGES: Record<string, string> = {
 
 export function resolveLessonImage(system: string, sub?: string, topic?: string): string {
   const txt = `${sub || ''} ${topic || ''}`.toLowerCase();
-  if (/sepsis|septic|shock|burn|glycocalyx|سپسیس|شوک|سوختگی/.test(txt)) return eduSepticShockImg;
+  if (/ct\s*scan|hrct|radiolog|سی[\s‌]*تی|رادیولوژی|سکته\s*مغزی|stroke|brain\s*ct|chest\s*ct|تصویربرداری/.test(txt)) return eduCtScanImg;
+  if (/burn|parkland|سوختگی|پارکلند|درجه\s*سوختگی|زخم\s*سوختگی/.test(txt)) return eduBurnsImg;
+  if (/sepsis|septic|shock|glycocalyx|سپسیس|شوک/.test(txt)) return eduSepticShockImg;
   if (/diabet|ada|sglt2|glp-1|cardiorenal|endo|دیابت|قند|غدد/.test(txt)) return eduDiabetesCardiorenalImg;
-  if (/ecg|cardio|arrhythmia|قلب|نوار/.test(txt)) return cardiologyImg;
+  if (/arrhythmia|afib|stemi|av\s*block|آریتمی|فیبریلاسیون|بلوک\s*قلب|نوار\s*قلب|ecg|ekg/.test(txt)) return eduEcgArrhythmiaImg;
+  if (/cardio|قلب/.test(txt)) return cardiologyImg;
   if (/rheology|booster|profhilo|jalupro|collagen|plla|رئولوژی|اسکین بوستر|هیالورونیک/.test(txt)) return eduHyaluronicSkinImg;
-  if (/vascular|occlusion|hyaluronidase|botox|filler|facial|aesthetic|فیلر|بوتاکس|عروقی|زیبایی/.test(txt)) return eduFacialVascularImg;
+  if (/botox|بوتاکس|smas|عضلات\s*صورت|لایه[\s‌]*های\s*صورت|آناتومی\s*صورت|اناتومی\s*صورت/.test(txt)) return eduFacialLayersImg;
+  if (/vascular|occlusion|hyaluronidase|filler|facial|aesthetic|فیلر|عروقی|زیبایی/.test(txt)) return eduFacialVascularImg;
   if (/lab|pcr|elisa|western|flow|ihc|culture|آزمایش|کشت/.test(txt)) return labTechniquesImg;
   if (/stem|msc|ipsc|ecm|fibroblast|بنیادی|ترمیم پوست/.test(txt)) return biomedicalStemImg;
   if (/scoping|prisma|pico|jbi|مرور/.test(txt)) return researchPicoImg;
-  if (/safety|hallucin|radiology|derm|medical ai|گاردریل|ایمنی/.test(txt)) return eduMedicalAiImg;
+  if (/safety|hallucin|derm|medical ai|گاردریل|ایمنی/.test(txt)) return eduMedicalAiImg;
   if (/spanish|español|اسپانیا/.test(txt)) return spanishMedicalImg;
   if (/oet|ielts|english|academic|phd|amc|انگلیسی|دکترا/.test(txt)) return englishAcademicImg;
   if (/python|react|pandas|code|پایتون|برنامه/.test(txt)) return reactArchImg;

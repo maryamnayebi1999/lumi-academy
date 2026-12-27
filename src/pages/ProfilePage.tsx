@@ -1,5 +1,7 @@
-import { useState } from 'react';
-import { Award, CheckCircle2, Compass, GraduationCap, ShieldAlert, Sparkles } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Award, CheckCircle2, Compass, GraduationCap, ShieldAlert, Sparkles, Cloud, LogOut } from 'lucide-react';
+import { loginWithGoogle, logoutUser, syncUserDataToCloud, loadUserDataFromCloud, auth } from '../db/firebaseClient';
+import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   DEFAULT_LEARNER_PROFILE,
   LearnerProfile,
@@ -31,6 +33,52 @@ export default function ProfilePage({ stats }: { stats: Stats }) {
   const [goal, setGoal] = usePref('goal', String(DEFAULT_LEARNER_PROFILE.dailyBudgetMin));
   const [profile, setProfile] = useState<LearnerProfile>(loadProfile);
   const [savedFlag, setSavedFlag] = useState(false);
+  const [user, setUser] = useState<User | null>(auth.currentUser);
+  const [syncing, setSyncing] = useState(false);
+  const [syncMsg, setSyncMsg] = useState('');
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setUser(u);
+    });
+    return () => unsub();
+  }, []);
+
+  const handleLogin = async () => {
+    try {
+      const u = await loginWithGoogle();
+      setUser(u);
+      setSyncMsg(fa ? 'با موفقیت به جیمیل متصل شدید ✓' : 'Connected to Google Account ✓');
+    } catch {
+      setSyncMsg(fa ? 'خطا در اتصال به جیمیل' : 'Google sign-in error');
+    }
+  };
+
+  const handleLogout = async () => {
+    await logoutUser();
+    setUser(null);
+    setSyncMsg(fa ? 'از حساب خارج شدید' : 'Logged out');
+  };
+
+  const handleCloudSync = async () => {
+    if (!user) return;
+    setSyncing(true);
+    try {
+      const localData = {
+        profile,
+        lessons: localStorage.getItem('lumi.lessons'),
+        notes: localStorage.getItem('lumi.notes'),
+        curriculum: localStorage.getItem('lumi.curriculum'),
+      };
+      await syncUserDataToCloud(user, 'lumiState', localData);
+      setSyncMsg(fa ? 'اطلاعات با موفقیت در ابری جیمیل ذخیره شد ✓' : 'Cloud sync completed ✓');
+    } catch {
+      setSyncMsg(fa ? 'خطا در همگام‌سازی ابری' : 'Cloud sync failed');
+    } finally {
+      setSyncing(false);
+      setTimeout(() => setSyncMsg(''), 3000);
+    }
+  };
 
   const audit = auditHistoryIntegrity(curriculum, docs);
 
@@ -41,6 +89,9 @@ export default function ProfilePage({ stats }: { stats: Stats }) {
       setName(fa ? next.nameFa : next.nameEn);
       setGoal(String(next.dailyBudgetMin));
       setSavedFlag(true);
+      if (user) {
+        syncUserDataToCloud(user, 'lumiState', { profile: next });
+      }
       setTimeout(() => setSavedFlag(false), 1800);
     } catch {
       /* ignore */
@@ -52,7 +103,44 @@ export default function ProfilePage({ stats }: { stats: Stats }) {
 
   return (
     <div className="profile-intel">
-      <div className="glass-in row between">
+      {/* Cloud & Gmail Sync Card */}
+      <div className="card-in" style={{ borderColor: 'rgba(245, 211, 140, 0.4)', background: 'linear-gradient(135deg, rgba(115,66,236,.18), rgba(103,216,240,.08))' }}>
+        <div className="row between">
+          <div>
+            <span className="lesson-kicker text-amber-300">
+              <Cloud className="w-4 h-4 inline me-1" />
+              {fa ? 'همگام‌سازی ابری با حساب گوگل (Gmail)' : 'Google Cloud & Cross-Device Sync'}
+            </span>
+            <h3 style={{ margin: '4px 0 2px', color: '#fff' }}>
+              {user ? user.displayName || user.email : (fa ? 'همگام‌سازی بین تمام دستگاه‌ها' : 'Sync Across All Devices')}
+            </h3>
+            <p className="muted sm" style={{ margin: 0 }}>
+              {user
+                ? (fa ? `متصل با حساب ${user.email} · اطلاعات شما در فضای ابری امن است.` : `Connected as ${user.email} · Data stored safely.`)
+                : (fa ? 'برای ذخیره دائمی پیشرفت، آزمون‌ها و درس‌ها روی تمام دستگاه‌ها با جیمیل خود وارد شوید.' : 'Sign in with Google to sync all lessons, notes, and progress across devices.')}
+            </p>
+          </div>
+          <div className="row" style={{ margin: 0 }}>
+            {user ? (
+              <>
+                <button className="btn primary sm" onClick={handleCloudSync} disabled={syncing}>
+                  <Cloud size={14} /> {syncing ? (fa ? 'در حال همگام‌سازی...' : 'Syncing...') : (fa ? 'ذخیره فوری در ابر' : 'Sync Now')}
+                </button>
+                <button className="btn danger sm" onClick={handleLogout} title={fa ? 'خروج' : 'Log out'}>
+                  <LogOut size={14} />
+                </button>
+              </>
+            ) : (
+              <button className="btn primary" onClick={handleLogin}>
+                <Sparkles size={15} /> {fa ? 'ورود با حساب گوگل (Gmail)' : 'Sign in with Google'}
+              </button>
+            )}
+          </div>
+        </div>
+        {syncMsg && <div className="ok sm" style={{ marginTop: 8 }}>{syncMsg}</div>}
+      </div>
+
+      <div className="glass-in row between" style={{ marginTop: 12 }}>
         <div>
           <span className="lesson-kicker">
             {fa ? 'پروفایل یادگیرنده و معماری مسیر علمی' : 'Master Learning Profile & Career Architecture'}

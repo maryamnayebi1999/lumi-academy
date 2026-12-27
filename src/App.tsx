@@ -1,4 +1,4 @@
-import { Component, lazy, ReactNode, Suspense, useEffect, useMemo, useRef } from 'react';
+import { Component, lazy, ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { NAV, normalizeSystemId, subLabel, SYSTEMS } from './data/galaxy';
 import { SEED_CURRICULUM_TOPICS, SEED_SOURCES } from './data/personalCurriculum';
@@ -15,7 +15,7 @@ import { ModuleWindow } from './components/Modal';
 import { PlanetControls } from './components/PlanetControls';
 import { AIDock } from './components/AIDock';
 import type { Ctrl } from './galaxy/GalaxyScene';
-import celestialMasterBg from './assets/images/celestial_astrolabe_master.jpg';
+import celestialMasterBg from './assets/images/celestial_astrolabe_hd_1798360150933.jpg';
 
 const GalaxyScene = lazy(() => import('./galaxy/GalaxyScene'));
 const DailyLearningPage = lazy(() => import('./pages/DailyLearningPage'));
@@ -102,12 +102,21 @@ export default function App() {
   );
   const webgl = useMemo(hasWebGL, []);
   const ctrl = useRef<Ctrl>({ paused: false, speed: 1, offset: 0, vel: 0 });
-  const drag = useRef<{ x: number; on: boolean } | null>(null);
+  const drag = useRef<{ x: number; startX: number; startY: number; moved: boolean; on: boolean } | null>(null);
+  const justDragged = useRef(false);
+  const [explore, setExplore] = useState(false);
   const mobile = typeof window !== 'undefined' && window.matchMedia('(max-width: 820px)').matches;
   const quality: 'low' | 'high' = q === 'high' ? 'high' : q === 'low' ? 'low' : mobile ? 'low' : 'high';
 
   const focus = route === 'planet' || route === 'subject' ? a || null : null;
-  const select = (id: string) => (focus === id && route === 'planet' ? go('') : go('planet/' + id));
+  const select = (id: string) => {
+    setExplore(false);
+    if (focus === id && route === 'planet') go('');
+    else go('planet/' + id);
+  };
+  useEffect(() => {
+    if (route) setExplore(false);
+  }, [route]);
   const moons = Object.fromEntries(SYSTEMS.map((s) => [s.id, Math.min(8, stats.perSystem[s.id]?.done || 0)]));
   const progress = Object.fromEntries(SYSTEMS.map((s) => [s.id, stats.perSystem[s.id]?.progress || 0]));
 
@@ -159,11 +168,16 @@ export default function App() {
       <div
         className="stage"
         onPointerDown={(e) => {
-          drag.current = { x: e.clientX, on: true };
+          justDragged.current = false;
+          drag.current = { x: e.clientX, startX: e.clientX, startY: e.clientY, moved: false, on: true };
         }}
         onPointerMove={(e) => {
           const d = drag.current;
           if (d?.on) {
+            if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > 6) {
+              d.moved = true;
+              justDragged.current = true;
+            }
             const dx = e.clientX - d.x;
             d.x = e.clientX;
             ctrl.current.offset += dx * 0.006;
@@ -171,6 +185,12 @@ export default function App() {
           }
         }}
         onPointerUp={() => {
+          if (drag.current?.moved) {
+            justDragged.current = true;
+            setTimeout(() => {
+              justDragged.current = false;
+            }, 80);
+          }
           drag.current = null;
         }}
         onPointerLeave={() => {
@@ -183,7 +203,13 @@ export default function App() {
               <GalaxyScene
                 ctrl={ctrl}
                 focus={focus}
+                explore={explore}
                 onSelect={select}
+                onSpaceTap={() => {
+                  if (!justDragged.current && !focus && !moduleOpen) {
+                    setExplore((v) => !v);
+                  }
+                }}
                 reduced={reduced}
                 quality={quality}
                 progress={progress}
@@ -199,9 +225,46 @@ export default function App() {
         )}
       </div>
 
-      {!moduleOpen && <Hud stats={stats} />}
-      {!moduleOpen && <PlanetControls ctrl={ctrl} focus={route === 'planet' ? a : null} />}
-      <OrbitNav active={route} />
+      {!moduleOpen && <Hud stats={stats} compact={Boolean(focus || explore)} />}
+      {!moduleOpen && (
+        <PlanetControls
+          ctrl={ctrl}
+          focus={route === 'planet' ? a : null}
+          explore={explore}
+          onExitExplore={() => setExplore(false)}
+        />
+      )}
+      {!moduleOpen && !focus && !explore && <OrbitNav active={route} />}
+      {!moduleOpen && !focus && explore && (
+        <div className="explore-bar glass" role="region" aria-label={lang === 'fa' ? 'نمای چرخش سیارات' : 'Explore Planets'}>
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => {
+              ctrl.current.vel = -1.5;
+            }}
+          >
+            ◀ {lang === 'fa' ? 'چرخش' : 'Spin'}
+          </button>
+          <span className="explore-bar-hint">
+            {lang === 'fa'
+              ? 'روی هر سیاره کلیک کنید یا برای چرخش بکشید'
+              : 'Click any planet to open · Drag or spin to rotate'}
+          </span>
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => {
+              ctrl.current.vel = 1.5;
+            }}
+          >
+            {lang === 'fa' ? 'چرخش' : 'Spin'} ▶
+          </button>
+          <button type="button" className="btn sm primary" onClick={() => setExplore(false)}>
+            ✕ {lang === 'fa' ? 'بازگشت' : 'Back'}
+          </button>
+        </div>
+      )}
       <AnimatePresence>{route === 'planet' && a && <PlanetPanel key={a} id={a} stats={stats} />}</AnimatePresence>
       <AnimatePresence>
         {moduleOpen && (

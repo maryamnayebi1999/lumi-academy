@@ -24,7 +24,9 @@ export interface Ctrl {
 export interface SceneProps {
   ctrl: MutableRefObject<Ctrl>;
   focus: string | null;
+  explore: boolean;
   onSelect: (id: string) => void;
+  onSpaceTap: () => void;
   reduced: boolean;
   quality: 'low' | 'high';
   progress: Record<string, number>;
@@ -33,6 +35,17 @@ export interface SceneProps {
   achievements: number;
   lang: 'fa' | 'en';
 }
+
+const SHORT_EN: Record<string, string> = {
+  medicine: 'Medicine',
+  aesthetic: 'Aesthetics',
+  biomedical: 'Biomedicine',
+  ai: 'Cancer & AI',
+  programming: 'Python & Data',
+  english: 'Med English',
+  spanish: 'Spanish',
+  career: 'PhD 2028',
+};
 
 type Reg = MutableRefObject<Record<string, THREE.Object3D | null>>;
 
@@ -109,42 +122,18 @@ function SpiralGalaxyBackdrop({ reduced, quality }: { reduced: boolean; quality:
 
   return (
     <group>
-      <points ref={galaxyRef} geometry={spiralGeo} rotation={[0.16, 0, -0.08]}>
+      <points ref={galaxyRef} geometry={spiralGeo} rotation={[0.14, 0, -0.05]}>
         <pointsMaterial
-          size={quality === 'high' ? 0.42 : 0.48}
+          size={quality === 'high' ? 0.36 : 0.42}
           map={starSprite}
           vertexColors
           transparent
-          opacity={0.72}
+          opacity={0.55}
           blending={THREE.AdditiveBlending}
           depthWrite={false}
           sizeAttenuation
         />
       </points>
-
-      {/* Deep-space luminous fantasy nebula clouds */}
-      <mesh ref={veilA} position={[-10, 4, -22]} rotation={[0.25, 0.15, 0.4]}>
-        <planeGeometry args={[42, 42]} />
-        <meshBasicMaterial
-          map={veilTexA}
-          transparent
-          opacity={0.42}
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
-      <mesh ref={veilB} position={[12, -5, -26]} rotation={[-0.2, -0.18, -0.3]}>
-        <planeGeometry args={[48, 48]} />
-        <meshBasicMaterial
-          map={veilTexB}
-          transparent
-          opacity={0.38}
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
     </group>
   );
 }
@@ -154,6 +143,8 @@ function Planet({
   sys,
   idx,
   focused,
+  anyFocused,
+  explore,
   onSelect,
   progress,
   moons,
@@ -161,11 +152,14 @@ function Planet({
   reg,
   quality,
   label,
+  shortLabel,
 }: {
   ctrl: MutableRefObject<Ctrl>;
   sys: System;
   idx: number;
   focused: boolean;
+  anyFocused: boolean;
+  explore: boolean;
   onSelect: (id: string) => void;
   progress: number;
   moons: number;
@@ -173,6 +167,7 @@ function Planet({
   reg: Reg;
   quality: 'low' | 'high';
   label: string;
+  shortLabel: string;
 }) {
   const group = useRef<THREE.Group>(null!);
   const body = useRef<THREE.Group>(null!);
@@ -180,37 +175,45 @@ function Planet({
   const cloudMesh = useRef<THREE.Mesh>(null!);
   const haloBelt = useRef<THREE.Group>(null!);
   const moonGroup = useRef<THREE.Group>(null!);
-  const angle = useRef((idx * Math.PI * 2) / SYSTEMS.length + 0.45);
+  // 8 evenly distributed octagonal crown positions kept strictly inside HUD/Dock/OrbitNav safe frame
+  const INITIAL_SLOTS = [0.42, 1.38, 2.28, 3.12, 3.92, 4.72, 5.52, 6.18];
+  const displayRadius = idx % 2 === 0 ? 6.6 : 9.8;
+  const initAngle = INITIAL_SLOTS[idx % INITIAL_SLOTS.length];
+  const initPos = useMemo<[number, number, number]>(
+    () => [Math.cos(initAngle) * displayRadius, 0, Math.sin(initAngle) * displayRadius * 0.62],
+    [initAngle, displayRadius]
+  );
+  const angle = useRef(initAngle);
   const [hover, setHover] = useState(false);
 
-  const maps = useMemo(() => makePlanetMaps(sys, idx), [sys, idx]);
+  const maps = useMemo(() => makePlanetMaps(sys, idx, quality === 'high'), [sys, idx, quality]);
   const moonTex = useMemo(() => makeMoonTexture(sys.colors[2]), [sys.colors]);
   const ringTex = useMemo(
     () => (sys.ring ? makeRingTexture(sys.colors[2], sys.glow) : null),
     [sys.ring, sys.colors, sys.glow]
   );
-  const s = sys.size;
-  const ringGeo = useMemo(() => (sys.ring ? makeRadialRingGeometry(s * 1.32, s * 2.42, 128) : null), [sys.ring, s]);
+  const s = sys.size * 1.18;
+  const ringGeo = useMemo(() => (sys.ring ? makeRadialRingGeometry(s * 1.28, s * 2.08, 96) : null), [sys.ring, s]);
   const atmoMat = useMemo(
-    () => createAtmosphereMaterial(sys.glow, sys.colors[0], 0.84 + progress * 0.25),
+    () => createAtmosphereMaterial(sys.glow, sys.colors[2], 0.96 + progress * 0.35),
     [sys.glow, sys.colors, progress]
   );
 
-  const seg = quality === 'high' ? 56 : 32;
-  const tilt = ((idx % 3) - 1) * 0.18 + 0.12;
+  const seg = quality === 'high' ? 56 : 40;
+  const tilt = ((idx % 3) - 1) * 0.16 + 0.12;
 
   const mat = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
         map: maps.albedo,
         bumpMap: maps.bump,
-        bumpScale: 0.092,
+        bumpScale: 0.085,
         roughnessMap: maps.roughness,
         emissiveMap: maps.emissive,
-        emissive: new THREE.Color('#ffffff'),
-        emissiveIntensity: 0.22,
-        roughness: 0.86,
-        metalness: 0.14,
+        emissive: new THREE.Color('#fff5ff'),
+        emissiveIntensity: 0.42,
+        roughness: 0.62,
+        metalness: 0.18,
       }),
     [maps]
   );
@@ -245,16 +248,16 @@ function Planet({
   }, [hover]);
 
   useEffect(() => {
-    mat.emissiveIntensity = 0.2 + progress * 0.48 + (hover ? 0.24 : 0);
-  }, [mat, progress, hover]);
+    mat.emissiveIntensity = (focused ? 0.62 : 0.36) + progress * 0.42 + (hover ? 0.28 : 0);
+  }, [mat, progress, hover, focused]);
 
   useFrame((st, dt) => {
     if (!reduced && !focused && !ctrl.current.paused) {
       angle.current += dt * sys.speed * ctrl.current.speed;
     }
     const a = angle.current + ctrl.current.offset;
-    const bob = reduced ? 0 : Math.sin(st.clock.elapsedTime * 0.65 + idx * 1.1) * 0.28;
-    group.current.position.set(Math.cos(a) * sys.radius, bob, Math.sin(a) * sys.radius * 0.78);
+    const bob = reduced ? 0 : Math.sin(st.clock.elapsedTime * 0.65 + idx * 1.1) * 0.22;
+    group.current.position.set(Math.cos(a) * displayRadius, bob, Math.sin(a) * displayRadius * 0.62);
 
     if (!reduced) {
       globe.current.rotation.y += dt * 0.18;
@@ -262,7 +265,8 @@ function Planet({
       if (haloBelt.current) haloBelt.current.rotation.y -= dt * 0.22;
       if (moonGroup.current) moonGroup.current.rotation.y += dt * 0.55;
     }
-    const target = focused ? 1.52 : hover ? 1.14 : 1;
+    const baseScale = explore ? 1.18 : 1;
+    const target = focused ? 1.42 : anyFocused ? 0.56 : hover ? baseScale * 1.14 : baseScale;
     _scaleVec.set(target, target, target);
     body.current.scale.lerp(_scaleVec, reduced ? 1 : 0.1);
   });
@@ -270,7 +274,7 @@ function Planet({
   const crystalArc = !sys.ring && (sys.id === 'biomedical' || sys.id === 'ai' || sys.id === 'programming');
 
   return (
-    <group ref={group}>
+    <group ref={group} position={initPos}>
       <group ref={body}>
         {/* Axial-tilted planetary body: surface + drifting clouds + Fresnel atmosphere */}
         <group rotation={[0, 0, tilt]}>
@@ -389,12 +393,24 @@ function Planet({
         )}
       </group>
 
-      {!focused && (
-        <Html center position={[0, s * 1.68 + 0.35, 0]} zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
-          <div className={'plabel' + (hover ? ' hot' : '')}>{label}</div>
+      {explore && !anyFocused && (
+        <Html center className="plabel-html" position={[0, -(s * 1.16 + 0.38), 0]} zIndexRange={[5, 0]}>
+          <button
+            type="button"
+            dir="ltr"
+            className={'plabel plabel-mini' + (hover ? ' hot' : '')}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelect(sys.id);
+            }}
+            style={{ ['--p-glow' as any]: sys.glow }}
+            title={label}
+          >
+            <span className="plabel-title">{shortLabel}</span>
+          </button>
         </Html>
       )}
-      {(focused || hover) && <pointLight color={sys.glow} intensity={focused ? 20 : 10} distance={10} />}
+      {(focused || hover) && <pointLight color={sys.glow} intensity={focused ? 24 : 12} distance={14} />}
     </group>
   );
 }
@@ -437,56 +453,51 @@ function CentralStar({
 
   return (
     <group>
-      <pointLight color="#f4e6ff" intensity={85} distance={64} decay={1.45} />
-      <hemisphereLight args={['#a98cff', '#1a1034', 0.55]} />
-      <directionalLight position={[14, 18, 12]} intensity={0.62} color="#ffd8ef" />
-      <directionalLight position={[-15, -8, -14]} intensity={0.48} color="#6ce6ff" />
+      {/* Balanced luminous magical 3-point lighting so planets always sparkle instead of turning dark */}
+      <pointLight color="#fff0ff" intensity={105} distance={76} decay={1.25} />
+      <hemisphereLight args={['#dcd0ff', '#2a1855', 1.1]} />
+      <directionalLight position={[18, 22, 26]} intensity={1.15} color="#ffe9f8" />
+      <directionalLight position={[-18, 12, 22]} intensity={0.85} color="#a0e9ff" />
+      <directionalLight position={[0, -10, -20]} intensity={0.55} color="#ffd99a" />
 
-      <mesh ref={core} material={plasmaMat}>
-        <sphereGeometry args={[1.4, 48, 48]} />
+      {/* Subtle living crystal core so the HD golden astrolabe mandala stays crisp underneath */}
+      <mesh ref={core} material={plasmaMat} scale={[0.62, 0.62, 0.62]}>
+        <sphereGeometry args={[1.45, 48, 48]} />
       </mesh>
 
-      {/* Soft glowing solar flare billboard halo */}
-      <sprite scale={[7.2, 7.2, 1]}>
+      <sprite scale={[5.0, 5.0, 1]}>
         <spriteMaterial
           map={flareTex}
-          color="#d9b8ff"
+          color="#ffe2a8"
           transparent
-          opacity={0.52}
+          opacity={0.34}
           blending={THREE.AdditiveBlending}
           depthWrite={false}
         />
       </sprite>
 
-      {[1.72, 2.28, 3.0].map((r, i) => (
-        <mesh key={r} scale={r}>
-          <sphereGeometry args={[1, 32, 32]} />
-          <meshBasicMaterial
-            color={['#d7b8ff', '#8b52ff', '#eba8e2'][i]}
-            transparent
-            opacity={[0.26, 0.14, 0.06][i]}
-            side={THREE.BackSide}
-            blending={THREE.AdditiveBlending}
-            depthWrite={false}
-          />
-        </mesh>
-      ))}
-
       <mesh ref={ringA} rotation={[1.18, 0.25, 0]}>
-        <torusGeometry args={[2.32, 0.016, 10, 120]} />
-        <meshBasicMaterial color="#ffe8c8" transparent opacity={0.75} />
+        <torusGeometry args={[1.9, 0.014, 10, 96]} />
+        <meshBasicMaterial color="#ffe8c8" transparent opacity={0.58} />
       </mesh>
       <mesh ref={ringB} rotation={[1.82, -0.38, 0]}>
-        <torusGeometry args={[2.78, 0.012, 10, 120]} />
-        <meshBasicMaterial color="#f0a8e0" transparent opacity={0.6} />
+        <torusGeometry args={[2.35, 0.011, 10, 96]} />
+        <meshBasicMaterial color="#f0a8e0" transparent opacity={0.44} />
       </mesh>
 
       <Sparkles
-        count={quality === 'high' ? 85 + Math.min(streak, 30) * 4 : 36 + Math.min(streak, 30) * 2}
-        scale={[7.5, 5.2, 7.5]}
-        size={3.2}
+        count={quality === 'high' ? 120 + Math.min(streak, 30) * 4 : 48 + Math.min(streak, 30) * 2}
+        scale={[10.5, 6.2, 10.5]}
+        size={3.4}
         speed={reduced ? 0 : 0.35}
-        color="#f6c7ff"
+        color="#ffe8b8"
+      />
+      <Sparkles
+        count={quality === 'high' ? 95 : 42}
+        scale={[28, 8, 24]}
+        size={2.8}
+        speed={reduced ? 0 : 0.22}
+        color="#e8b8ff"
       />
 
       <group ref={sat}>
@@ -515,112 +526,64 @@ function Ticker({ ctrl }: { ctrl: MutableRefObject<Ctrl> }) {
 }
 
 function AstrolabeOrbits({ reduced }: { reduced: boolean }) {
-  const spokes = useMemo(() => {
-    const list: THREE.Vector3[][] = [];
-    const count = 16;
-    const outerR = 22.8;
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2;
-      list.push([
-        new THREE.Vector3(Math.cos(a) * 3.4, 0, Math.sin(a) * 3.4 * 0.78),
-        new THREE.Vector3(Math.cos(a) * outerR, 0, Math.sin(a) * outerR * 0.78),
-      ]);
-    }
-    return list;
-  }, []);
-
-  const outerDialPoints = useMemo(() => {
-    return Array.from({ length: 145 }, (_, i) => {
-      const a = (i / 144) * Math.PI * 2;
-      return new THREE.Vector3(Math.cos(a) * 22.6, 0, Math.sin(a) * 22.6 * 0.78);
+  const innerPoints = useMemo(() => {
+    return Array.from({ length: 129 }, (_, i) => {
+      const a = (i / 128) * Math.PI * 2;
+      return new THREE.Vector3(Math.cos(a) * 6.6, 0, Math.sin(a) * 6.6 * 0.62);
     });
   }, []);
 
-  const innerSanctumPoints = useMemo(() => {
-    return Array.from({ length: 97 }, (_, i) => {
-      const a = (i / 96) * Math.PI * 2;
-      return new THREE.Vector3(Math.cos(a) * 3.4, 0, Math.sin(a) * 3.4 * 0.78);
+  const outerPoints = useMemo(() => {
+    return Array.from({ length: 145 }, (_, i) => {
+      const a = (i / 144) * Math.PI * 2;
+      return new THREE.Vector3(Math.cos(a) * 9.8, 0, Math.sin(a) * 9.8 * 0.62);
     });
   }, []);
 
   return (
     <group>
-      {/* 16 Radial Astrolabe Alignment Rays in Sacred Golden Tone */}
-      {spokes.map((pts, i) => (
-        <Line
-          key={'spoke-' + i}
-          points={pts}
-          color={i % 4 === 0 ? '#ffdf96' : '#c9a8ff'}
-          transparent
-          opacity={i % 4 === 0 ? 0.42 : 0.18}
-          lineWidth={i % 4 === 0 ? 1.5 : 1}
-        />
-      ))}
-
-      {/* Inner sacred sanctum ring around the core */}
-      <Line points={innerSanctumPoints} color="#ffe2a4" transparent opacity={0.52} lineWidth={1.5} />
-
-      {/* Outer celestial astrolabe dial boundary */}
-      <Line points={outerDialPoints} color="#f0d28d" transparent opacity={0.46} lineWidth={1.6} />
-
-      {/* Golden Astrolabe concentric orbital rings for each planetary world */}
-      {SYSTEMS.map((s, idx) => {
-        const pts = Array.from({ length: 129 }, (_, i) => {
-          const a = (i / 128) * Math.PI * 2;
-          return new THREE.Vector3(Math.cos(a) * s.radius, 0, Math.sin(a) * s.radius * 0.78);
-        });
-        const isGoldTrack = idx % 2 === 0;
-        return (
-          <group key={s.id}>
-            <Line
-              points={pts}
-              color={isGoldTrack ? '#fce2a6' : s.glow}
-              transparent
-              opacity={isGoldTrack ? 0.46 : 0.32}
-              lineWidth={1.2}
-            />
-            {/* Small celestial nodes on cardinal points of the orbit */}
-            {[0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2].map((ang, k) => (
-              <mesh
-                key={k}
-                position={[Math.cos(ang) * s.radius, 0, Math.sin(ang) * s.radius * 0.78]}
-              >
-                <octahedronGeometry args={[0.075]} />
-                <meshBasicMaterial color="#ffe8b5" transparent opacity={0.7} />
-              </mesh>
-            ))}
-          </group>
-        );
-      })}
+      {/* Clean dual golden elliptical guides framing the HD astrolabe artwork without clutter */}
+      <Line points={innerPoints} color="#ffe2a4" transparent opacity={0.28} lineWidth={1.1} />
+      <Line points={outerPoints} color="#e7b8ff" transparent opacity={0.22} lineWidth={1.0} />
     </group>
   );
 }
 
-function Rig({ focus, reg, reduced }: { focus: string | null; reg: Reg; reduced: boolean }) {
+function Rig({ focus, explore, reg, reduced }: { focus: string | null; explore: boolean; reg: Reg; reduced: boolean }) {
   const { camera, size, pointer } = useThree();
   const look = useRef(new THREE.Vector3());
   const tp = useRef(new THREE.Vector3());
   const tl = useRef(new THREE.Vector3());
+  const keyLight = useRef<THREE.PointLight>(null!);
 
   useFrame((_, dt) => {
-    const k = reduced ? 1 : 1 - Math.exp(-dt * 2.4);
+    const k = reduced ? 1 : 1 - Math.exp(-dt * 2.6);
     const portrait = size.width / size.height < 0.85;
-    tp.current.set(0, portrait ? 28.5 : 19.5, portrait ? 38.5 : 29.5);
-    tl.current.set(0, 0, 0);
+    if (explore && !focus) {
+      tp.current.set(0, portrait ? 15 : 10.8, portrait ? 24.5 : 17.8);
+      tl.current.set(0, -0.35, 0);
+    } else {
+      tp.current.set(0, portrait ? 20 : 14.5, portrait ? 38 : 25.5);
+      tl.current.set(0, -0.4, 0);
+    }
     if (focus && reg.current[focus]) {
       const p = reg.current[focus]!.position;
       _outVec.set(p.x, 0, p.z).normalize();
       tl.current.copy(p);
-      tp.current.copy(p).addScaledVector(_outVec, portrait ? 7.6 : 6.2).add(_upOffset);
+      // Frame the focused hero planet cleanly beside the 2-column PlanetPanel with zero sibling ring bleed
+      tp.current.copy(p).addScaledVector(_outVec, portrait ? 11.4 : 10.2).add(_upOffset);
     } else if (!reduced) {
-      tp.current.x += pointer.x * 2.0;
-      tp.current.y += pointer.y * 1.1;
+      tp.current.x += pointer.x * (explore ? 0.9 : 1.3);
+      tp.current.y += pointer.y * (explore ? 0.45 : 0.7);
     }
     camera.position.lerp(tp.current, k);
     look.current.lerp(tl.current, k);
     camera.lookAt(look.current);
+    if (keyLight.current) {
+      keyLight.current.position.set(camera.position.x + 8, camera.position.y + 6, camera.position.z + 5);
+    }
   });
-  return null;
+  return <pointLight ref={keyLight} color="#fff3e6" intensity={focus ? 15 : 22} distance={58} decay={1.35} />;
 }
 
 function detectSoftwareGl(): boolean {
@@ -666,13 +629,13 @@ export default function GalaxyScene(p: SceneProps) {
   return (
     <Canvas
       dpr={effQ === 'high' ? [1, 2] : 1}
-      camera={{ position: [0, 19.5, 29.5], fov: 48, near: 0.1, far: 450 }}
+      camera={{ position: [0, 14.5, 25.5], fov: 44, near: 0.1, far: 450 }}
       gl={{
         alpha: true,
         antialias: effQ === 'high',
         powerPreference: 'high-performance',
         toneMapping: THREE.ACESFilmicToneMapping,
-        toneMappingExposure: 1.15,
+        toneMappingExposure: 1.24,
       }}
       onCreated={({ gl }) => {
         const el = gl.domElement;
@@ -682,25 +645,33 @@ export default function GalaxyScene(p: SceneProps) {
         });
         el.addEventListener('webglcontextrestored', () => setContextLost(false));
       }}
-      onPointerMissed={() => p.focus && p.onSelect(p.focus)}
+      onPointerMissed={() => (p.focus ? p.onSelect(p.focus) : p.onSpaceTap())}
     >
-      <ambientLight intensity={0.46} color="#a492e8" />
+      <ambientLight intensity={0.78} color="#c5b4ff" />
       <Stars
         radius={95}
         depth={65}
-        count={effQ === 'high' ? 4200 : 1200}
-        factor={4.0}
-        saturation={0.75}
+        count={effQ === 'high' ? 3200 : 1100}
+        factor={4.4}
+        saturation={0.85}
         fade
         speed={p.reduced ? 0 : 0.45}
       />
       <Sparkles
-        count={effQ === 'high' ? 140 : 48}
-        scale={[46, 16, 46]}
-        size={2.5}
-        speed={p.reduced ? 0 : 0.25}
-        color="#e5c8ff"
-        opacity={0.72}
+        count={effQ === 'high' ? 140 : 60}
+        scale={[48, 18, 48]}
+        size={3.1}
+        speed={p.reduced ? 0 : 0.28}
+        color="#ffe8c2"
+        opacity={0.85}
+      />
+      <Sparkles
+        count={effQ === 'high' ? 90 : 38}
+        scale={[42, 14, 42]}
+        size={2.6}
+        speed={p.reduced ? 0 : 0.22}
+        color="#f6a8ff"
+        opacity={0.75}
       />
       <SpiralGalaxyBackdrop reduced={p.reduced} quality={effQ} />
       <AstrolabeOrbits reduced={p.reduced} />
@@ -712,6 +683,8 @@ export default function GalaxyScene(p: SceneProps) {
           sys={s}
           idx={i}
           focused={p.focus === s.id}
+          anyFocused={Boolean(p.focus)}
+          explore={p.explore}
           onSelect={p.onSelect}
           progress={p.progress[s.id] || 0}
           moons={p.moons[s.id] || 0}
@@ -719,10 +692,11 @@ export default function GalaxyScene(p: SceneProps) {
           reg={reg}
           quality={effQ}
           label={p.lang === 'fa' ? s.fa : s.en}
+          shortLabel={SHORT_EN[s.id] || s.en}
         />
       ))}
       <Ticker ctrl={p.ctrl} />
-      <Rig focus={p.focus} reg={reg} reduced={p.reduced} />
+      <Rig focus={p.focus} explore={p.explore} reg={reg} reduced={p.reduced} />
     </Canvas>
   );
 }

@@ -13,6 +13,10 @@ import eduDiabetesCardiorenalImg from '../assets/images/edu_diabetes_cardiorenal
 import eduSepticShockImg from '../assets/images/edu_septic_shock_microcirculation_1798284467626.jpg';
 import eduHyaluronicSkinImg from '../assets/images/edu_hyaluronic_rheology_skin_1798284467197.jpg';
 import eduMedicalAiImg from '../assets/images/edu_medical_ai_pipeline_1798284468121.jpg';
+import eduCtScanImg from '../assets/images/edu_ct_scan_clinical_1798358646065.jpg';
+import eduEcgArrhythmiaImg from '../assets/images/edu_ecg_arrhythmia_panel_1798358647845.jpg';
+import eduFacialLayersImg from '../assets/images/edu_facial_injection_layers_1798358648328.jpg';
+import eduBurnsImg from '../assets/images/edu_burns_parkland_dermatology_1798358648232.jpg';
 
 export interface EducationalImagePlate {
   id: string;
@@ -31,6 +35,98 @@ export interface EducationalImagePlate {
 }
 
 export const EDUCATIONAL_IMAGE_PLATES: EducationalImagePlate[] = [
+  {
+    id: 'plate-ct-scan-radiology',
+    system: 'medicine',
+    sub: 'radiology',
+    categoryFa: 'رادیولوژی و سی‌تی‌اسکن · مغز و ریه',
+    categoryEn: 'Radiology · Brain & Chest HRCT',
+    titleFa: 'اطلس خوانش سی‌تی‌اسکن مغز (Non-Contrast CT) و ریه (HRCT Lung Window)',
+    titleEn: 'Axial Brain Non-Contrast CT & Chest HRCT Lung Window Atlas',
+    captionFa: 'برش آگزیال مغز برای رد خونریزی/سکته حاد در کنار برش HRCT قفسه سینه برای ارزیابی برونش‌ها، پارانشیم ریه و الگوی Ground-Glass.',
+    captionEn: 'Side-by-side axial brain NCCT (ventricles, symmetry, hemorrhage exclusion) and chest HRCT parenchyma window.',
+    takeawaysFa: [
+      'در سی‌تی مغز: بررسی سریع Blood Can Be Very Bad (خون، سیسترن‌ها، مغز، بطن‌ها، استخوان)',
+      'در سکته ایسکمیک فوق‌حاد: سی‌تی بدون کنتراست ممکن است طبیعی باشد و فقط برای رد خونریزی استفاده می‌شود',
+      'در HRCT قفسه سینه: تفکیک Lung Window (پارانشیم/گراند‌گلس) از Mediastinal Window (عروق/لنفادنوپاتی)',
+    ],
+    takeawaysEn: [
+      'Brain NCCT systematic read: Blood, Cisterns, Brain parenchyma, Ventricles, Bone',
+      'Early ischemic stroke NCCT primarily excludes intracranial hemorrhage before thrombolysis',
+      'Toggle lung vs mediastinal windows on chest CT to assess airways and vasculature',
+    ],
+    imageUrl: eduCtScanImg,
+    isNewAtlas: true,
+  },
+  {
+    id: 'plate-ecg-arrhythmias',
+    system: 'medicine',
+    sub: 'cardiology',
+    categoryFa: 'قلب و اورژانس · تفسیر آریتمی‌های ECG',
+    categoryEn: 'Cardiology · ECG Arrhythmia Strips',
+    titleFa: 'مقایسه تصویری ۴ الگوی کلیدی نوار قلب (Sinus · AFib · STEMI · Complete AV Block)',
+    titleEn: 'High-Yield ECG Rhythm Comparison: Sinus, AFib, STEMI & 3rd-Degree AV Block',
+    captionFa: 'تفاوت واضح ریتم سینوسی طبیعی، فیبریلاسیون دهلیزی (عدم وجود موج P)، صعود ST قوس‌دار در STEMI و تفکیک کامل AV.',
+    captionEn: 'Four crisp diagnostic strips contrasting normal sinus P-QRS-T, irregularly irregular AFib, acute STEMI elevation, and AV dissociation.',
+    takeawaysFa: [
+      'AFib: فواصل RR کاملاً نامنظم بدون موج P واضح و نیاز به ارزیابی CHA₂DS₂-VASc و پایداری همودینامیک',
+      'STEMI: صعود ST ≥ 1 mm در دو لید مجاور؛ فعال‌سازی فوری کد سکته و PCI اولیه',
+      'بلوک کامل AV: امواج P و QRS مستقل از هم و معمولاً نیازمند پیس‌میکر',
+    ],
+    takeawaysEn: [
+      'AFib: irregularly irregular rhythm without discrete P waves',
+      'STEMI: ST elevation in ≥2 contiguous leads mandates emergent reperfusion pathway',
+      'Complete AV block: independent atrial and ventricular pacing rates',
+    ],
+    imageUrl: eduEcgArrhythmiaImg,
+    isNewAtlas: true,
+  },
+  {
+    id: 'plate-facial-layers-injection',
+    system: 'aesthetic',
+    sub: 'anatomy',
+    categoryFa: 'آناتومی لایه‌ای صورت · بوتاکس و فیلر',
+    categoryEn: 'Aesthetics · Layered Facial Dissection',
+    titleFa: 'تشریح ۳‌بعدی لایه‌های صورت: پوست، چربی سطحی، SMAS، عضلات و شریان‌های پرخطر',
+    titleEn: '3D Facial Plane Dissection: Skin, Fat Pads, Mimetic Muscles & Vascular Arcs',
+    captionFa: 'نمای پروفیل سه‌رخ از پوست شفاف تا عضلات میمیک، پکیج‌های چربی و شبکه شریانی/وریدی صورت برای طراحی ایمن تزریق.',
+    captionEn: 'Progressive facial depth dissection displaying fat compartments, SMAS, and high-risk arterial trunks.',
+    takeawaysFa: [
+      'تزریق بوتاکس در نواحی گلابلار و پیشانی نیازمند شناسایی دقیق عمق عضلات Corrugator، Procerus و Frontalis است',
+      'شریان فاسیال/انگولار در چین نازولبیال مسیر متغیری دارد؛ حرکت مداوم کانولا و فشار کم ضروری است',
+      'از فشار بیش‌ازحد و بولوس‌های حجیم در نواحی نزدیک شریان سوپراتروکلئار و اینفرااوربیتال پرهیز شود',
+    ],
+    takeawaysEn: [
+      'Botulinum dosing relies on precise depth within corrugator, procerus, and frontalis bellies',
+      'Facial/angular artery course varies; prioritize slow low-pressure technique',
+      'Avoid large high-pressure boluses near supraorbital and supratrochlear trunks',
+    ],
+    imageUrl: eduFacialLayersImg,
+    isNewAtlas: true,
+  },
+  {
+    id: 'plate-burns-depth',
+    system: 'medicine',
+    sub: 'emergency',
+    categoryFa: 'اورژانس و پوست · سوختگی‌ها و پارکلند',
+    categoryEn: 'Emergency · Burn Depth Layers',
+    titleFa: 'مقایسه بافت‌شناسی عمق سوختگی (درجه ۱ تا ۳) و لایه‌های پوست',
+    titleEn: 'Histological Comparison of Burn Depths (Superficial to Full-Thickness)',
+    captionFa: 'درگیری پیشرونده اپیدرم، درم سطحی با تاول، درم عمقی کم‌خون و نکروز تمام‌ضخامت برای تصمیم‌گیری احیا و ارجاع به مرکز سوختگی.',
+    captionEn: 'Cross-sectional comparison across epidermis, dermis appendages, vasculature, and adipose tissue.',
+    takeawaysFa: [
+      'درجه ۱ (اپیدرم) در محاسبه درصد TBSA برای فرمول پارکلند لحاظ نمی‌شود',
+      'سوختگی تمام‌ضخامت (درجه ۳): بی‌درد، چرمی یا سوخته و نیازمند دبریدمان و پیوند در مرکز سوختگی',
+      'محاسبه مایع احیای ۲۴ ساعت اول (۴ یا ۲ mL × kg × %TBSA؛ نیمی در ۸ ساعت اول از زمان سوختگی)',
+    ],
+    takeawaysEn: [
+      'Exclude superficial 1st-degree erythema from TBSA resuscitation calculations',
+      'Full-thickness burns are waxy/insensate and require surgical burn center referral',
+      'Give half of 24-hour fluid estimate in the first 8 hours from time of injury',
+    ],
+    imageUrl: eduBurnsImg,
+    isNewAtlas: true,
+  },
   {
     id: 'plate-facial-vascular',
     system: 'aesthetic',
@@ -389,4 +485,8 @@ export {
   eduSepticShockImg,
   eduHyaluronicSkinImg,
   eduMedicalAiImg,
+  eduCtScanImg,
+  eduEcgArrhythmiaImg,
+  eduFacialLayersImg,
+  eduBurnsImg,
 };

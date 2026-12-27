@@ -14,23 +14,22 @@ function clamp255(v: number) {
   return v < 0 ? 0 : v > 255 ? 255 : Math.round(v);
 }
 
-// Smooth seamless 3D trigonometric fBm on the unit sphere (zero seam at u=0/1)
 function sphereFbm(nx: number, ny: number, nz: number, seed: number): number {
   const s1 = seed * 1.37;
   const s2 = seed * 2.91;
   let sum = 0;
-  let amp = 0.5;
+  let amp = 0.52;
   let freq = 2.4;
   let px = nx + s1;
   let py = ny - s2 * 0.5;
   let pz = nz + s2;
-  for (let o = 0; o < 5; o++) {
+  for (let o = 0; o < 4; o++) {
     const v =
       Math.sin(px * freq + Math.cos(py * freq * 1.15 + s1)) *
       Math.cos(pz * freq + Math.sin(px * freq * 0.9 - s2)) +
       0.5 * Math.sin((px + py - pz) * freq * 0.85 + s1);
     sum += (v * 0.34 + 0.5) * amp;
-    freq *= 2.12;
+    freq *= 2.08;
     amp *= 0.48;
     const tx = px * 0.8 - pz * 0.6;
     const tz = px * 0.6 + pz * 0.8;
@@ -48,9 +47,9 @@ export interface PlanetMaps {
   clouds: THREE.CanvasTexture;
 }
 
-export function makePlanetMaps(sys: System, idx: number): PlanetMaps {
-  const W = 512;
-  const H = 256;
+export function makePlanetMaps(sys: System, idx: number, highRes = true): PlanetMaps {
+  const W = highRes ? 448 : 320;
+  const H = highRes ? 224 : 160;
 
   const albedoCv = document.createElement('canvas');
   albedoCv.width = W;
@@ -232,23 +231,36 @@ export function makePlanetMaps(sys: System, idx: number): PlanetMaps {
   }
   cloudCtx.putImageData(cloudImg, 0, 0);
 
-  const albedo = new THREE.CanvasTexture(albedoCv);
-  albedo.colorSpace = THREE.SRGBColorSpace;
-  albedo.wrapS = THREE.RepeatWrapping;
+  const upscaleSmooth = (srcCv: HTMLCanvasElement, outW = 1024, outH = 512) => {
+    const out = document.createElement('canvas');
+    out.width = outW;
+    out.height = outH;
+    const octx = out.getContext('2d')!;
+    octx.imageSmoothingEnabled = true;
+    octx.imageSmoothingQuality = 'high';
+    octx.drawImage(srcCv, 0, 0, outW, outH);
+    return out;
+  };
 
-  const bump = new THREE.CanvasTexture(bumpCv);
-  bump.wrapS = THREE.RepeatWrapping;
+  const configure = (cv: HTMLCanvasElement, isSrgb: boolean) => {
+    const smoothCv = upscaleSmooth(cv, highRes ? 1024 : 768, highRes ? 512 : 384);
+    const tex = new THREE.CanvasTexture(smoothCv);
+    if (isSrgb) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.anisotropy = 4;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    return tex;
+  };
 
-  const roughness = new THREE.CanvasTexture(roughCv);
-  roughness.wrapS = THREE.RepeatWrapping;
-
-  const emissive = new THREE.CanvasTexture(emCv);
-  emissive.colorSpace = THREE.SRGBColorSpace;
-  emissive.wrapS = THREE.RepeatWrapping;
-
-  const clouds = new THREE.CanvasTexture(cloudCv);
-  clouds.colorSpace = THREE.SRGBColorSpace;
-  clouds.wrapS = THREE.RepeatWrapping;
+  const albedo = configure(albedoCv, true);
+  const bump = configure(bumpCv, false);
+  const roughness = configure(roughCv, false);
+  const emissive = configure(emCv, true);
+  const clouds = configure(cloudCv, true);
 
   return { albedo, bump, roughness, emissive, clouds };
 }
@@ -270,7 +282,7 @@ export function makeRadialRingGeometry(inner: number, outer: number, segments = 
 }
 
 export function makeRingTexture(primaryHex: string, secondaryHex: string): THREE.CanvasTexture {
-  const W = 512;
+  const W = 1024;
   const H = 64;
   const cv = document.createElement('canvas');
   cv.width = W;
@@ -281,25 +293,30 @@ export function makeRingTexture(primaryHex: string, secondaryHex: string): THREE
 
   for (let x = 0; x < W; x++) {
     const t = x / (W - 1);
-    const edgeFade = Math.sin(t * Math.PI);
-    const cassini = Math.exp(-Math.pow((t - 0.64) * 28, 2));
+    const edgeFade = Math.pow(Math.sin(t * Math.PI), 0.75);
+    const cassini = Math.exp(-Math.pow((t - 0.63) * 32, 2));
+    const innerGap = Math.exp(-Math.pow((t - 0.28) * 38, 2));
     const fineBands =
-      0.55 +
-      0.28 * Math.sin(t * 78) +
-      0.17 * Math.cos(t * 190) +
-      0.12 * Math.sin(t * 340);
-    const alpha = Math.max(0, edgeFade * fineBands * (1 - cassini * 0.92));
-    const mixAmt = 0.5 + 0.5 * Math.sin(t * 22);
-    const r = clamp255(lerp(c1[0], c2[0], mixAmt));
-    const g = clamp255(lerp(c1[1], c2[1], mixAmt));
-    const b = clamp255(lerp(c1[2], c2[2], mixAmt));
-    ctx.fillStyle = `rgba(${r},${g},${b},${(alpha * 0.88).toFixed(3)})`;
+      0.58 +
+      0.26 * Math.sin(t * 88) +
+      0.16 * Math.cos(t * 210) +
+      0.11 * Math.sin(t * 380);
+    const sparkleBand = Math.exp(-Math.pow((t - 0.48) * 20, 2)) * 0.25;
+    const alpha = Math.max(0, edgeFade * (fineBands + sparkleBand) * (1 - cassini * 0.92) * (1 - innerGap * 0.55));
+    const mixAmt = 0.5 + 0.5 * Math.sin(t * 26);
+    const r = clamp255(lerp(c1[0], c2[0], mixAmt) + sparkleBand * 90);
+    const g = clamp255(lerp(c1[1], c2[1], mixAmt) + sparkleBand * 75);
+    const b = clamp255(lerp(c1[2], c2[2], mixAmt) + sparkleBand * 110);
+    ctx.fillStyle = `rgba(${r},${g},${b},${Math.min(1, alpha * 0.9).toFixed(3)})`;
     ctx.fillRect(x, 0, 1, H);
   }
 
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   return tex;
 }
 
