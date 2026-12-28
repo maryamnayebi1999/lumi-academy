@@ -15,7 +15,16 @@ export async function copyText(t: string): Promise<boolean> {
 }
 export const pref = {
   get: (k: string, d: string) => localStorage.getItem('lumi.' + k) ?? d,
-  set: (k: string, v: string) => { localStorage.setItem('lumi.' + k, v); window.dispatchEvent(new Event('lumi-pref')); },
+  set: (k: string, v: string) => {
+    localStorage.setItem('lumi.' + k, v);
+    try {
+      localStorage.setItem('lumi.accountDirtyAt.v1', new Date().toISOString());
+    } catch {
+      /* ignore */
+    }
+    window.dispatchEvent(new Event('lumi-pref'));
+    window.dispatchEvent(new Event('lumi-sync-needed'));
+  },
 };
 
 export interface JDate { y: number; m: number; d: number }

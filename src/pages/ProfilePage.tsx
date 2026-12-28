@@ -1,14 +1,18 @@
 import { useState, useEffect } from 'react';
-import { Award, CheckCircle2, Compass, GraduationCap, ShieldAlert, Sparkles, Cloud, LogOut } from 'lucide-react';
-import { loginWithGoogle, logoutUser, syncUserDataToCloud, loadUserDataFromCloud, auth } from '../db/firebaseClient';
-import { onAuthStateChanged, User } from 'firebase/auth';
+import { Award, CheckCircle2, Cloud, CloudOff, Compass, GraduationCap, LogOut, RefreshCw, ShieldAlert, Sparkles } from 'lucide-react';
+import {
+  loginWithGoogle,
+  logoutUser,
+  runFullBidirectionalSync,
+  useCloudSyncState,
+} from '../db/firebaseClient';
 import {
   DEFAULT_LEARNER_PROFILE,
   LearnerProfile,
   PHD_2028_MILESTONES,
   STATUS_META,
 } from '../data/personalCurriculum';
-import { useStore } from '../db/db';
+import { markAccountDirty, useStore } from '../db/db';
 import { useI18n } from '../i18n';
 import { go, usePref } from '../lib/hooks';
 import { ACHIEVEMENT_IDS, Stats } from '../lib/stats';
@@ -29,55 +33,55 @@ export default function ProfilePage({ stats }: { stats: Stats }) {
   const fa = lang === 'fa';
   const curriculum = useStore('curriculum');
   const docs = useStore('docs');
+  const lessons = useStore('lessons');
+  const cards = useStore('cards');
+  const notes = useStore('notes');
   const [name, setName] = usePref('name', DEFAULT_LEARNER_PROFILE.nameFa);
   const [goal, setGoal] = usePref('goal', String(DEFAULT_LEARNER_PROFILE.dailyBudgetMin));
   const [profile, setProfile] = useState<LearnerProfile>(loadProfile);
   const [savedFlag, setSavedFlag] = useState(false);
-  const [user, setUser] = useState<User | null>(auth.currentUser);
-  const [syncing, setSyncing] = useState(false);
+  const syncState = useCloudSyncState();
+  const user = syncState.user;
+  const syncing = syncState.status === 'syncing';
   const [syncMsg, setSyncMsg] = useState('');
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (u) => {
-      setUser(u);
-    });
-    return () => unsub();
+    const reload = () => setProfile(loadProfile());
+    window.addEventListener('lumi-pref', reload);
+    return () => window.removeEventListener('lumi-pref', reload);
   }, []);
 
   const handleLogin = async () => {
     try {
-      const u = await loginWithGoogle();
-      setUser(u);
-      setSyncMsg(fa ? 'با موفقیت به جیمیل متصل شدید ✓' : 'Connected to Google Account ✓');
+      await loginWithGoogle();
+      setSyncMsg(fa ? 'با موفقیت به حساب گوگل متصل شد و اطلاعات ادغام گردید ✓' : 'Connected & synced with Google Account ✓');
     } catch {
-      setSyncMsg(fa ? 'خطا در اتصال به جیمیل' : 'Google sign-in error');
+      setSyncMsg(fa ? 'خطا در اتصال به جیمیل (لطفاً پاپ‌آپ مرورگر را باز بگذارید)' : 'Google sign-in error');
     }
   };
 
   const handleLogout = async () => {
     await logoutUser();
-    setUser(null);
-    setSyncMsg(fa ? 'از حساب خارج شدید' : 'Logged out');
+    setSyncMsg(fa ? 'از حساب خارج شدید؛ اطلاعات آفلاین روی دستگاه محفوظ است.' : 'Logged out; local offline data remains intact.');
   };
 
   const handleCloudSync = async () => {
     if (!user) return;
-    setSyncing(true);
-    try {
-      const localData = {
-        profile,
-        lessons: localStorage.getItem('lumi.lessons'),
-        notes: localStorage.getItem('lumi.notes'),
-        curriculum: localStorage.getItem('lumi.curriculum'),
-      };
-      await syncUserDataToCloud(user, 'lumiState', localData);
-      setSyncMsg(fa ? 'اطلاعات با موفقیت در ابری جیمیل ذخیره شد ✓' : 'Cloud sync completed ✓');
-    } catch {
-      setSyncMsg(fa ? 'خطا در همگام‌سازی ابری' : 'Cloud sync failed');
-    } finally {
-      setSyncing(false);
-      setTimeout(() => setSyncMsg(''), 3000);
-    }
+    const ok = await runFullBidirectionalSync(user);
+    setSyncMsg(
+      ok
+        ? fa
+          ? 'تمام درس‌ها، یادداشت‌ها، فلش‌کارت‌ها، آزمون‌ها و پروفایل بدون حذف موارد آفلاین همگام‌سازی شدند ✓'
+          : 'All stores and profile synced bidirectionally ✓'
+        : !syncState.online
+        ? fa
+          ? 'شما آفلاین هستید؛ تغییرات در صف امن ذخیره شده‌اند و با اتصال اینترنت خودکار ارسال می‌شوند.'
+          : 'Offline: changes queued safely and will sync when online.'
+        : fa
+        ? 'خطا در همگام‌سازی ابری'
+        : 'Cloud sync failed'
+    );
+    setTimeout(() => setSyncMsg(''), 4000);
   };
 
   const audit = auditHistoryIntegrity(curriculum, docs);
@@ -88,10 +92,8 @@ export default function ProfilePage({ stats }: { stats: Stats }) {
       localStorage.setItem('lumi.profile.v1', JSON.stringify(next));
       setName(fa ? next.nameFa : next.nameEn);
       setGoal(String(next.dailyBudgetMin));
+      markAccountDirty();
       setSavedFlag(true);
-      if (user) {
-        syncUserDataToCloud(user, 'lumiState', { profile: next });
-      }
       setTimeout(() => setSavedFlag(false), 1800);
     } catch {
       /* ignore */
@@ -101,6 +103,13 @@ export default function ProfilePage({ stats }: { stats: Stats }) {
   const countByStatus = (st: keyof typeof STATUS_META) =>
     curriculum.filter((c: any) => c.status === st).length;
 
+  const lastSyncLabel = syncState.lastSyncedAt
+    ? new Date(syncState.lastSyncedAt).toLocaleTimeString(fa ? 'fa-IR' : 'en-US', {
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : null;
+
   return (
     <div className="profile-intel">
       {/* Cloud & Gmail Sync Card */}
@@ -108,23 +117,36 @@ export default function ProfilePage({ stats }: { stats: Stats }) {
         <div className="row between">
           <div>
             <span className="lesson-kicker text-amber-300">
-              <Cloud className="w-4 h-4 inline me-1" />
-              {fa ? 'همگام‌سازی ابری با حساب گوگل (Gmail)' : 'Google Cloud & Cross-Device Sync'}
+              {syncState.online ? <Cloud className="w-4 h-4 inline me-1" /> : <CloudOff className="w-4 h-4 inline me-1 text-amber-400" />}
+              {fa ? 'همگام‌سازی ابری با حساب گوگل + پشتیبانی کامل آفلاین' : 'Google Cloud Sync & Offline-First Storage'}
             </span>
             <h3 style={{ margin: '4px 0 2px', color: '#fff' }}>
               {user ? user.displayName || user.email : (fa ? 'همگام‌سازی بین تمام دستگاه‌ها' : 'Sync Across All Devices')}
             </h3>
             <p className="muted sm" style={{ margin: 0 }}>
               {user
-                ? (fa ? `متصل با حساب ${user.email} · اطلاعات شما در فضای ابری امن است.` : `Connected as ${user.email} · Data stored safely.`)
-                : (fa ? 'برای ذخیره دائمی پیشرفت، آزمون‌ها و درس‌ها روی تمام دستگاه‌ها با جیمیل خود وارد شوید.' : 'Sign in with Google to sync all lessons, notes, and progress across devices.')}
+                ? fa
+                  ? `متصل با ${user.email} · ${syncState.online ? 'آنلاین' : 'حالت آفلاین'} · ${lessons.length} درس، ${cards.length} کارت، ${notes.length} یادداشت${lastSyncLabel ? ` · آخرین همگام‌سازی: ${lastSyncLabel}` : ''}`
+                  : `Connected as ${user.email} · ${syncState.online ? 'Online' : 'Offline'}${lastSyncLabel ? ` · Last synced: ${lastSyncLabel}` : ''}`
+                : fa
+                ? 'اطلاعات شما حتی در حالت آفلاین در حافظه محلی ذخیره می‌شوند. با ورود از طریق گوگل، تمام داده‌ها بدون حذف تغییرات آفلاین روی حساب شما ثبت و در همه دستگاه‌ها همگام می‌شوند.'
+                : 'Your data works 100% offline. Sign in with Google to back up and sync all progress across devices without losing offline edits.'}
             </p>
+            {syncState.pendingCount > 0 && (
+              <div className="chip on" style={{ marginTop: 6, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <RefreshCw size={12} />
+                {fa
+                  ? `${syncState.pendingCount} تغییر آفلاین در صف امن برای همگام‌سازی`
+                  : `${syncState.pendingCount} offline change(s) queued safely`}
+              </div>
+            )}
           </div>
           <div className="row" style={{ margin: 0 }}>
             {user ? (
               <>
                 <button className="btn primary sm" onClick={handleCloudSync} disabled={syncing}>
-                  <Cloud size={14} /> {syncing ? (fa ? 'در حال همگام‌سازی...' : 'Syncing...') : (fa ? 'ذخیره فوری در ابر' : 'Sync Now')}
+                  <RefreshCw size={14} className={syncing ? 'animate-spin' : ''} />{' '}
+                  {syncing ? (fa ? 'در حال همگام‌سازی...' : 'Syncing...') : (fa ? 'همگام‌سازی فوری' : 'Sync Now')}
                 </button>
                 <button className="btn danger sm" onClick={handleLogout} title={fa ? 'خروج' : 'Log out'}>
                   <LogOut size={14} />

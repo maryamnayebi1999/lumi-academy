@@ -20,7 +20,7 @@ import { StoryCinemaPlayer } from '../components/StoryCinemaPlayer';
 import { getDailyMasterLesson } from '../data/dailyUpdates';
 import { sysById } from '../data/galaxy';
 import { STATUS_META } from '../data/personalCurriculum';
-import { put, uid, useStore } from '../db/db';
+import { markAccountDirty, put, uid, useStore } from '../db/db';
 import { useI18n } from '../i18n';
 import { addXP, openAIDock } from '../lib/aiBus';
 import {
@@ -94,6 +94,7 @@ export default function DailyLearningPage() {
     if (bundle) {
       try {
         localStorage.setItem('lumi.daily.v1', JSON.stringify(bundle));
+        markAccountDirty();
       } catch {
         /* ignore */
       }

@@ -4,22 +4,45 @@ import { go } from '../lib/hooks';
 
 export function OrbitNav({ active }: { active: string }) {
   const { t } = useI18n();
-  const n = NAV.length; const start = -18; const end = 198; // degrees, bottom arc (y-down)
+  // Arrange navigation orbs cleanly along outer left & right cosmic margins so the entire center stage
+  // belongs exclusively to the golden astrolabe and non-overlapping 3D planets.
+  const leftItems = NAV.slice(0, 5);
+  const rightItems = NAV.slice(5);
+
+  const renderOrb = (it: (typeof NAV)[number], xPct: number, yPct: number, idx: number) => (
+    <button
+      key={it.id}
+      className={'orb-item' + (active === it.id ? ' on' : '')}
+      style={{
+        left: `${xPct}%`,
+        top: `${yPct}%`,
+        ['--hue' as any]: it.hue,
+        animationDelay: `${idx * 0.32}s`,
+      }}
+      onClick={() => go(it.id)}
+      aria-label={t('nav.' + it.id)}
+      title={t('nav.' + it.id)}
+    >
+      <span className="orb-ball">{it.glyph}</span>
+      <span className="orb-label">{t('nav.' + it.id)}</span>
+    </button>
+  );
+
   return (
     <nav className="orbit-nav" aria-label="Orbit navigation">
       <svg className="orbit-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
-        <ellipse cx="50" cy="44" rx="47" ry="48" className="o1" />
-        <ellipse cx="50" cy="44" rx="40" ry="40" className="o2" />
+        <ellipse cx="50" cy="48" rx="46" ry="42" className="o1" />
+        <ellipse cx="50" cy="48" rx="39" ry="35" className="o2" />
       </svg>
-      {NAV.map((it, i) => {
-        const a = ((start + ((end - start) * i) / (n - 1)) * Math.PI) / 180; const inner = i % 2 === 1; const rx = inner ? 40 : 47, ry = inner ? 40 : 48;
-        const x = 50 + rx * Math.cos(a), y = 44 + ry * Math.sin(a);
-        return (
-          <button key={it.id} className={'orb-item' + (active === it.id ? ' on' : '')} style={{ left: x + '%', top: y + '%', ['--hue' as any]: it.hue, animationDelay: i * 0.35 + 's' }} onClick={() => go(it.id)} aria-label={t('nav.' + it.id)} title={t('nav.' + it.id)}>
-            <span className="orb-ball">{it.glyph}</span>
-            <span className="orb-label">{t('nav.' + it.id)}</span>
-          </button>
-        );
+      {leftItems.map((it, i) => {
+        const y = 20 + i * 14.5;
+        const x = i === 0 || i === 4 ? 7.5 : 5.2;
+        return renderOrb(it, x, y, i);
+      })}
+      {rightItems.map((it, i) => {
+        const y = 24 + i * 15.5;
+        const x = i === 0 || i === rightItems.length - 1 ? 92.5 : 94.8;
+        return renderOrb(it, x, y, i + leftItems.length);
       })}
     </nav>
   );

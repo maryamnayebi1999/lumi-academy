@@ -14,6 +14,7 @@ import { FallbackGalaxy } from './components/Fallback';
 import { ModuleWindow } from './components/Modal';
 import { PlanetControls } from './components/PlanetControls';
 import { AIDock } from './components/AIDock';
+import { OfflineIndicator } from './components/PWAAndSyncUI';
 import type { Ctrl } from './galaxy/GalaxyScene';
 import celestialMasterBg from './assets/images/celestial_astrolabe_master.jpg';
 
@@ -274,6 +275,7 @@ export default function App() {
         )}
       </AnimatePresence>
 
+      <OfflineIndicator />
       <AIDock routeContext={routeContext} />
     </div>
   );

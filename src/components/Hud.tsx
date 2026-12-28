@@ -4,6 +4,7 @@ import { useI18n } from '../i18n';
 import { Stats } from '../lib/stats';
 import { getXP, onXPChange } from '../lib/aiBus';
 import { computeLevelFromXP } from '../lib/learning';
+import { AccountSyncButton, PWAInstallButton } from './PWAAndSyncUI';
 
 export function Hud({ stats, compact = false }: { stats: Stats; compact?: boolean }) {
   const { t, lang } = useI18n();
@@ -49,6 +50,7 @@ export function Hud({ stats, compact = false }: { stats: Stats; compact?: boolea
             <button className="btn sm" onClick={() => go('images')}>{fa ? 'تصاویر' : 'Atlas'}</button>
             <button className="btn sm" onClick={() => go('library')}>{fa ? 'کتابخانه' : 'Books'}</button>
             <button className="btn sm" onClick={() => go('planner')}>{fa ? 'پلنر' : 'Plan'}</button>
+            <AccountSyncButton />
             <button className="btn primary sm" onClick={() => go('ai')}>{t('askAI')}</button>
           </div>
         </div>
@@ -79,6 +81,8 @@ export function Hud({ stats, compact = false }: { stats: Stats; compact?: boolea
           <button className="btn sm" onClick={() => go('planner')}>
             {fa ? 'پلنر' : 'Planner'}
           </button>
+          <AccountSyncButton />
+          <PWAInstallButton />
           <button className="btn primary sm" onClick={() => go('ai')}>
             {t('askAI')}
           </button>

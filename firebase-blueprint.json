@@ -1,0 +1,144 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user account profile, XP progression, preferences, and daily learning state isolated to the authenticated owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address.",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name.",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "User profile avatar URL.",
+          "maxLength": 1000
+        },
+        "xp": {
+          "type": "number",
+          "description": "Accumulated LUMI XP score."
+        },
+        "profile": {
+          "type": "object",
+          "description": "Learner profile configuration map."
+        },
+        "prefs": {
+          "type": "object",
+          "description": "User UI and learning preferences map."
+        },
+        "dailyBundle": {
+          "type": "object",
+          "description": "Active daily study plan snapshot map."
+        },
+        "clientUpdatedAt": {
+          "type": "string",
+          "description": "Client ISO timestamp for offline/online merge reconciliation.",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-modified timestamp."
+        }
+      },
+      "required": ["uid", "xp", "profile", "prefs", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "LearningRecord": {
+      "title": "LearningRecord",
+      "description": "A synchronized learning item (lesson, flashcard, note, task, quiz result, mistake, curriculum state, etc.) belonging to a user's IndexedDB store.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Canonical document identifier matching the path ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the record owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "store": {
+          "type": "string",
+          "description": "IndexedDB store category name.",
+          "enum": [
+            "lessons",
+            "cards",
+            "docs",
+            "questions",
+            "results",
+            "mistakes",
+            "history",
+            "tasks",
+            "sessions",
+            "notes",
+            "habits",
+            "curriculum",
+            "articles",
+            "reports"
+          ],
+          "maxLength": 32
+        },
+        "itemId": {
+          "type": "string",
+          "description": "Original item identifier inside the local store.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "data": {
+          "type": "object",
+          "description": "Structured native map payload for the learning item."
+        },
+        "clientUpdatedAt": {
+          "type": "string",
+          "description": "Client ISO timestamp for offline/online merge reconciliation.",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-modified timestamp."
+        }
+      },
+      "required": ["id", "ownerId", "store", "itemId", "data", "clientUpdatedAt", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Owner-private user account profile, XP, and synced preferences."
+    },
+    "/users/{userId}/records/{recordId}": {
+      "schema": { "$ref": "#/entities/LearningRecord" },
+      "description": "Owner-private learning records mirrored bidirectionally with offline IndexedDB."
+    }
+  }
+}
