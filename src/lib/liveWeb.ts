@@ -1,3 +1,5 @@
+import { aiUnavailableMessage, apiFetchJson } from './apiClient';
+
 export interface LiveSource {
   url: string;
   title: string;
@@ -121,23 +123,17 @@ export async function runServerOrClientWebSearch(query: string): Promise<{
   sources: LiveSource[];
   summaryMarkdown: string;
 }> {
-  try {
-    const resp = await fetch('/api/web/search', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query }),
-    });
-    const ct = resp.headers.get('content-type') || '';
-    if (resp.ok && ct.includes('application/json')) {
-      const data = await resp.json();
-      const sources: LiveSource[] = Array.isArray(data?.sources) ? data.sources : [];
-      const lines = sources.map(
-        (s, i) => `${i + 1}. **${s.title}**${s.meta ? ` (${s.meta})` : ''}${s.snippet ? `\n   ${s.snippet}...` : ''}`
-      );
-      return { sources, summaryMarkdown: lines.join('\n\n') };
-    }
-  } catch {
-    // Fall through to CORS-safe client web search
+  const res = await apiFetchJson<{ sources?: LiveSource[] }>('/api/web/search', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query }),
+  });
+  if (res.ok && Array.isArray(res.data?.sources)) {
+    const sources = res.data.sources;
+    const lines = sources.map(
+      (s, i) => `${i + 1}. **${s.title}**${s.meta ? ` (${s.meta})` : ''}${s.snippet ? `\n   ${s.snippet}...` : ''}`
+    );
+    return { sources, summaryMarkdown: lines.join('\n\n') };
   }
   return searchLiveInternetClient(query);
 }
@@ -154,14 +150,17 @@ export async function askLumiSmart(params: {
   const fa = lang === 'fa';
 
   try {
-    const resp = await fetch('/api/ai/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt, context, history, useWebSearch, lang, system }),
-    });
-    const ct = resp.headers.get('content-type') || '';
-    if (resp.ok && ct.includes('application/json')) {
-      const data = await resp.json();
+    const res = await apiFetchJson<any>(
+      '/api/ai/chat',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt, context, history, useWebSearch, lang, system }),
+      },
+      lang
+    );
+    if (res.ok && res.data) {
+      const data = res.data;
       return {
         text: data.text || '',
         sources: Array.isArray(data.sources) ? data.sources : [],
@@ -172,13 +171,12 @@ export async function askLumiSmart(params: {
     }
 
     // If server AI is unavailable (static GitHub Pages 404 or 503 key unset), perform live internet search fallback
-    const errData = ct.includes('application/json') ? await resp.json().catch(() => ({})) : {};
     if (useWebSearch) {
       const web = await runServerOrClientWebSearch(prompt);
       if (web.sources.length > 0) {
         const header = fa
-          ? `### نتایج جستجوی زنده علمی از اینترنت (Europe PMC · Crossref · Wikipedia)\n${errData?.error ? `> نکته: سرور Gemini در این محیط در دسترس نبود، بنابراین منابع معتبر علمی مستقیم از اینترنت دریافت شدند.\n` : ''}`
-          : `### Live Scientific Internet Search Results (Europe PMC · Crossref · Wikipedia)\n`;
+          ? `### نتایج جستجوی زنده علمی از اینترنت (Europe PMC · Crossref · Wikipedia)\n> نکته: سرور Gemini در این محیط در دسترس نبود، بنابراین منابع معتبر علمی مستقیم از اینترنت دریافت شدند.\n`
+          : `### Live Scientific Internet Search Results (Europe PMC · Crossref · Wikipedia)\n> Note: The Gemini backend was unavailable in this environment, so peer-reviewed references were retrieved directly from the live web.\n`;
         return {
           text: `${header}\n${web.summaryMarkdown}`,
           sources: web.sources,
@@ -187,7 +185,7 @@ export async function askLumiSmart(params: {
         };
       }
     }
-    throw new Error(errData?.error || `HTTP ${resp.status}`);
+    throw new Error(res.noBackend ? aiUnavailableMessage(lang) : res.error || aiUnavailableMessage(lang));
   } catch (err: any) {
     if (useWebSearch) {
       const web = await runServerOrClientWebSearch(prompt);
@@ -204,7 +202,7 @@ export async function askLumiSmart(params: {
       }
     }
     return {
-      text: err?.message || (fa ? 'خطا در ارتباط با سرور هوش مصنوعی و اینترنت.' : 'Failed to connect to AI & web search.'),
+      text: err?.message || aiUnavailableMessage(lang),
       sources: [],
       webGrounded: false,
       mode: 'error',

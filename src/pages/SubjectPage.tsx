@@ -32,13 +32,13 @@ import LibraryPage from './LibraryPage';
 import { Calculators } from './Calculators';
 import { AIResults } from '../components/AIResults';
 import { MindMapView } from '../components/MindMapView';
-import { StoryCinemaPlayer } from '../components/StoryCinemaPlayer';
+import { BookReader } from '../components/BookReader';
 import { GameArcade } from '../components/GameArcade';
 import { AestheticAtlas } from '../components/AestheticAtlas';
-import { LessonAnnotator } from '../components/LessonAnnotator';
 import VisualAtlasPage from './VisualAtlasPage';
 import { addXP, openAIDock } from '../lib/aiBus';
-import { MindMapNode } from '../lib/learning';
+import { apiFetchJson } from '../lib/apiClient';
+import { buildRichMindMapFromLesson } from '../lib/learning';
 
 type Field = { key: string; label: string; area?: boolean; type?: string };
 const KINDS: Record<string, { fields: Field[]; title?: string }> = {
@@ -77,7 +77,7 @@ function Records({ kind, system, sub }: { kind: string; system: string; sub: str
   const cfg = KINDS[kind];
   const [d, setD] = useState<any>({ title: '', body: '', fields: {} });
   const [editing, setEditing] = useState<string | null>(null);
-  const items = all.filter((n: any) => n.kind === kind && ((n.system === system && n.sub === sub) || !n.system));
+  const items = all.filter((n: any) => n.kind === kind && normalizeSystemId(n.system) === system && n.sub === sub);
   const save = async () => {
     if (!d.title.trim()) return;
     await put('notes', { id: editing || uid(), kind, system, sub, title: d.title, body: d.body, fields: d.fields, date: today() });
@@ -126,10 +126,8 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
   const fa = lang === 'fa';
   const all = useStore('lessons');
   const curriculum = useStore('curriculum') as CurriculumTopic[];
-  const exactItems = all.filter((l: any) => normalizeSystemId(l.system) === system && l.sub === sub);
-  const sysItems = all.filter((l: any) => normalizeSystemId(l.system) === system);
-  const items = exactItems.length > 0 ? exactItems : sysItems.length > 0 ? sysItems : all.filter((l: any) => !l.system);
-  const matchingTopics = curriculum.filter((c) => c.system === system && (c.sub === sub || !curriculum.some((x) => x.system === system && x.sub === sub)));
+  const items = all.filter((l: any) => normalizeSystemId(l.system) === system && l.sub === sub);
+  const matchingTopics = curriculum.filter((c) => normalizeSystemId(c.system) === system && c.sub === sub);
   const topicById = useMemo(() => new Map(curriculum.map((c) => [c.id, c])), [curriculum]);
 
   const blank = { title: '', description: '', difficulty: 'intermediate', durationMin: 30, objectives: '', content: '', keyPoints: '', references: '' };
@@ -144,6 +142,10 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
   const [aiBusy, setAiBusy] = useState(false);
   const [aiErr, setAiErr] = useState('');
   const [mmBusy, setMmBusy] = useState(false);
+  const [showBuilder, setShowBuilder] = useState(false);
+  const [showCurriculum, setShowCurriculum] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
+  const [showManual, setShowManual] = useState(false);
 
   const lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
   const save = async () => {
@@ -174,19 +176,23 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
     setAiBusy(true);
     setAiErr('');
     try {
-      const resp = await fetch('/api/ai/generate-lesson', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          topic: aiTopic.trim(),
-          system,
-          level: 'intermediate',
-          lang,
-          useWebSearch: aiWeb,
-        }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data?.error || `HTTP ${resp.status}`);
+      const res = await apiFetchJson<any>(
+        '/api/ai/generate-lesson',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topic: aiTopic.trim(),
+            system,
+            level: 'intermediate',
+            lang,
+            useWebSearch: aiWeb,
+          }),
+        },
+        lang
+      );
+      if (!res.ok || !res.data?.lesson) throw new Error(res.error || (fa ? 'خطا در تولید درس با AI.' : 'AI lesson generation failed.'));
+      const data = res.data;
       const gen = data.lesson;
       const newId = uid();
       const refs = Array.isArray(gen.references) ? gen.references : [];
@@ -230,17 +236,21 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
     setMmBusy(true);
     setAiErr('');
     try {
-      const resp = await fetch('/api/ai/generate-mindmap', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          topic: topicOverride || lesson.title,
-          notes: lesson.content?.slice(0, 3500) || '',
-          lang,
-        }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data?.error || `HTTP ${resp.status}`);
+      const res = await apiFetchJson<any>(
+        '/api/ai/generate-mindmap',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topic: topicOverride || lesson.title,
+            notes: lesson.content?.slice(0, 3500) || '',
+            lang,
+          }),
+        },
+        lang
+      );
+      if (!res.ok || !res.data) throw new Error(res.error || 'Mind map generation failed');
+      const data = res.data;
       await put('lessons', { ...lesson, mindMap: data.mindMap });
     } catch (err: any) {
       setAiErr(err?.message || 'Mind map generation failed');
@@ -255,206 +265,31 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
   }, [viewId, v]);
 
   if (v) {
-    const fallbackMindMap: MindMapNode = v.mindMap || {
-      id: v.id + '-root',
-      label: v.title,
-      detail: v.description || '',
-      children: (v.keyPoints || []).map((kp: string, idx: number) => ({
-        id: `${v.id}-kp-${idx}`,
-        label: kp.length > 34 ? kp.slice(0, 34) + '…' : kp,
-        detail: kp,
-      })),
-    };
-
-    const slides = Array.isArray(v.slides) && v.slides.length > 0
-      ? v.slides
-      : [
-          {
-            title: v.title,
-            narration: v.description || v.keyPoints?.[0] || '',
-            bulletPoints: v.objectives?.length ? v.objectives : (v.keyPoints || []).slice(0, 3),
-            imageUrl: v.imageUrl || SUBJECT_IMAGES[v.system] || undefined,
-          },
-        ];
-
     return (
-      <div className="lesson-reader">
-        <div className="row between">
-          <div className="row" style={{ margin: 0 }}>
-            <button className="btn sm" onClick={() => setViewId(null)}>
-              <ArrowLeft size={15} /> {fa ? 'لیست درس‌ها' : 'Lessons'}
-            </button>
-            <button
-              className={'btn sm' + (v.done ? ' primary' : '')}
-              onClick={() => {
-                const nextDone = !v.done;
-                if (nextDone) addXP(50);
-                put('lessons', { ...v, done: nextDone, doneAt: nextDone ? today() : undefined });
-              }}
-            >
-              <CheckCircle2 size={15} /> {v.done ? (fa ? 'تکمیل شده' : 'Completed') : t('markDone')}
-            </button>
-          </div>
-          <div className="row" style={{ margin: 0 }}>
-            <button
-              className="btn sm"
-              onClick={() =>
-                openAIDock({
-                  contextTitle: v.title,
-                  context: `${v.title}\n${v.content?.slice(0, 3500) || ''}`,
-                  prompt: fa ? `درباره درس «${v.title}» سؤال دارم:` : `Question about "${v.title}":`,
-                  system: v.system,
-                })
-              }
-            >
-              <Sparkles size={14} /> {fa ? 'پرسش از AI' : 'Ask AI'}
-            </button>
-            <button
-              className="btn sm"
-              onClick={() =>
-                openAIDock({
-                  contextTitle: v.title,
-                  context: `${v.title}\n${v.description || ''}`,
-                  prompt: fa ? `آخرین گایدلاین‌ها، پیشرفت‌ها و منابع اینترنتی درباره «${v.title}» را جستجو و خلاصه کن.` : `Search latest guidelines and web evidence for "${v.title}".`,
-                  system: v.system,
-                  useWebSearch: true,
-                  autoSend: true,
-                })
-              }
-            >
-              <Globe size={14} /> {fa ? 'بروزرسانی وب' : 'Web update'}
-            </button>
-            <button className="btn sm danger" onClick={() => { del('lessons', v.id); setViewId(null); }} aria-label="Delete lesson">
-              <Trash2 size={14} />
-            </button>
-          </div>
-        </div>
-
-        {lessonMode === 'read' ? (
-          <header className="lesson-hero">
-            {(v.imageUrl || resolveLessonImage(v.system, v.sub, v.title)) && (
-              <div className="lesson-hero-media">
-                <img src={v.imageUrl || resolveLessonImage(v.system, v.sub, v.title)} alt={v.title} referrerPolicy="no-referrer" />
-                <div className="cinema-scrim" />
-                <div className="lesson-hero-overlay">
-                  <span className="lesson-kicker">
-                    {t(v.difficulty)} · {v.durationMin} {t('min')}
-                    {v.done ? (fa ? ' · تکمیل‌شده' : ' · Done') : ''}
-                  </span>
-                  <h2 dir="auto">{v.title}</h2>
-                  <p dir="auto">{v.description}</p>
-                </div>
-              </div>
-            )}
-          </header>
-        ) : (
-          <div className="lesson-compact-head">
-            <h2 dir="auto">{v.title}</h2>
-            <span className="lesson-kicker">{t(v.difficulty)} · {v.durationMin} {t('min')}</span>
-          </div>
-        )}
-
-        {aiErr && <div className="warn">{aiErr}</div>}
-
-        <div className="lesson-mode-bar">
-          <button className={'chip' + (lessonMode === 'read' ? ' on' : '')} onClick={() => setLessonMode('read')}>
-            <BookOpen size={14} style={{ display: 'inline', verticalAlign: 'middle', marginInlineEnd: 4 }} />
-            {fa ? 'درس کامل و جدول‌ها' : 'Lesson & Tables'}
-          </button>
-          <button className={'chip' + (lessonMode === 'mindmap' ? ' on' : '')} onClick={() => setLessonMode('mindmap')}>
-            <GitBranch size={14} style={{ display: 'inline', verticalAlign: 'middle', marginInlineEnd: 4 }} />
-            {fa ? 'مایندمپ گرافیکی' : 'Graphical Mind Map'}
-          </button>
-          <button className={'chip' + (lessonMode === 'cinema' ? ' on' : '')} onClick={() => setLessonMode('cinema')}>
-            <Clapperboard size={14} style={{ display: 'inline', verticalAlign: 'middle', marginInlineEnd: 4 }} />
-            {fa ? 'آموزش فیلمی / داستانی' : 'Cinema Story Mode'}
-          </button>
-          <button className="chip" onClick={onOpenQuiz}>
-            <Gamepad2 size={14} style={{ display: 'inline', verticalAlign: 'middle', marginInlineEnd: 4 }} />
-            {fa ? 'رفتن به آزمون' : 'Take Quiz'}
-          </button>
-        </div>
-
-        {lessonMode === 'read' && (
-          <div className="lesson-body-rich">
-            {v.objectives?.length > 0 && (
-              <section className="glass-in">
-                <h3 style={{ marginTop: 0 }}>{t('objectives')}</h3>
-                <Markdown text={v.objectives.map((x: string) => '- ' + x).join('\n')} />
-              </section>
-            )}
-            <LessonAnnotator targetType="lesson" targetId={v.id} targetTitle={v.title} system={v.system}>
-              {(highlights) => (
-                <Markdown
-                  text={v.content}
-                  highlights={highlights}
-                  allowCode={v.system === 'programming' || v.system === 'ai'}
-                />
-              )}
-            </LessonAnnotator>
-            {v.keyPoints?.length > 0 && (
-              <section className="card-in">
-                <h3 style={{ marginTop: 0 }}>{t('keyPoints')}</h3>
-                <Markdown text={v.keyPoints.map((x: string) => '- ' + x).join('\n')} />
-              </section>
-            )}
-            {v.references?.length > 0 && (
-              <section className="glass-in">
-                <h3 style={{ marginTop: 0 }}>{t('references')}</h3>
-                <Markdown text={v.references.map((x: string) => '- ' + x).join('\n')} />
-              </section>
-            )}
-            <div className="row" style={{ marginTop: 18 }}>
-              <button className="btn primary" onClick={() => setLessonMode('mindmap')}>
-                <GitBranch size={16} /> {fa ? 'مشاهده مایندمپ این درس' : 'Open Lesson Mind Map'}
-              </button>
-              <button className="btn" onClick={() => setLessonMode('cinema')}>
-                <Clapperboard size={16} /> {fa ? 'مرور به صورت داستانی و صوتی' : 'Play Story Mode'}
-              </button>
-              <button
-                className="btn"
-                onClick={() => {
-                  setEditing(v);
-                  setD({
-                    ...v,
-                    objectives: (v.objectives || []).join('\n'),
-                    keyPoints: (v.keyPoints || []).join('\n'),
-                    references: (v.references || []).join('\n'),
-                  });
-                  setViewId(null);
-                }}
-              >
-                {t('edit')}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {lessonMode === 'mindmap' && (
-          <MindMapView
-            data={fallbackMindMap}
-            system={v.system}
-            generating={mmBusy}
-            onChange={(nextTree) => put('lessons', { ...v, mindMap: nextTree })}
-            onGenerateAI={(topic) => regenerateMindMap(v, topic)}
-          />
-        )}
-
-        {lessonMode === 'cinema' && (
-          <StoryCinemaPlayer
-            title={v.title}
-            slides={slides}
-            fallbackImage={v.imageUrl || SUBJECT_IMAGES[v.system]}
-          />
-        )}
-      </div>
+      <BookReader
+        lesson={v}
+        initialMode={lessonMode === 'mindmap' ? 'mindmap' : lessonMode === 'cinema' ? 'cinema' : 'book'}
+        onClose={() => setViewId(null)}
+        onEdit={() => {
+          setEditing(v);
+          setD({
+            ...v,
+            objectives: (v.objectives || []).join('\n'),
+            keyPoints: (v.keyPoints || []).join('\n'),
+            references: (v.references || []).join('\n'),
+          });
+          setViewId(null);
+          setShowManual(true);
+        }}
+        onOpenQuiz={() => {
+          setViewId(null);
+          onOpenQuiz();
+        }}
+        onRegenerateMindMap={(topic) => regenerateMindMap(v, topic)}
+        mmBusy={mmBusy}
+      />
     );
   }
-
-  const [showBuilder, setShowBuilder] = useState(false);
-  const [showCurriculum, setShowCurriculum] = useState(false);
-  const [showGuide, setShowGuide] = useState(false);
-  const [showManual, setShowManual] = useState(false);
 
   return (
     <div>
@@ -625,8 +460,20 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
 
       {/* Lessons Showcase Grid IMMEDIATELY Visible Under Sub-section Header */}
       {items.length === 0 ? (
-        <div className="glass-in">
-          <p className="muted" style={{ margin: 0 }}>{t('empty')}</p>
+        <div className="glass-in" style={{ textAlign: 'center', padding: '24px 16px' }}>
+          <p className="muted" style={{ margin: '0 0 12px' }}>
+            {fa
+              ? 'هنوز درسی برای این زیرمجموعه ثبت نشده است. درس‌های سایر زیرمجموعه‌ها اینجا نمایش داده نمی‌شوند تا محتوا قاطی نشود.'
+              : 'No lessons in this subtopic yet. Lessons from other subtopics are kept separate.'}
+          </p>
+          <div className="row" style={{ justifyContent: 'center', margin: 0 }}>
+            <button type="button" className="btn primary sm" onClick={() => setShowBuilder(true)}>
+              <Sparkles size={14} /> {fa ? 'ساخت درس با AI' : 'Generate with AI'}
+            </button>
+            <button type="button" className="btn sm" onClick={() => setShowManual(true)}>
+              <Plus size={14} /> {fa ? 'افزودن درس دستی' : 'Add Manually'}
+            </button>
+          </div>
         </div>
       ) : (
         <div className="lesson-showcase-grid">
@@ -672,24 +519,25 @@ export default function SubjectPage({ system, sub }: { system: string; sub: stri
   const [mmGenerating, setMmGenerating] = useState(false);
   const [mmError, setMmError] = useState('');
 
-  if (!sys) return <p>{t('empty')}</p>;
-
-  const activeLesson =
-    lessons.find((l: any) => normalizeSystemId(l.system) === system && l.sub === sub && l.mindMap) ||
-    lessons.find((l: any) => normalizeSystemId(l.system) === system && l.mindMap) ||
-    lessons.find((l: any) => l.mindMap);
+  const activeLesson = lessons.find(
+    (l: any) => normalizeSystemId(l.system) === system && l.sub === sub && l.mindMap
+  );
 
   const generateStandaloneMap = async (topic: string) => {
     setMmGenerating(true);
     setMmError('');
     try {
-      const resp = await fetch('/api/ai/generate-mindmap', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ topic, lang }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data?.error || `HTTP ${resp.status}`);
+      const res = await apiFetchJson<any>(
+        '/api/ai/generate-mindmap',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ topic, lang }),
+        },
+        lang
+      );
+      if (!res.ok || !res.data) throw new Error(res.error || 'Mind map generation failed');
+      const data = res.data;
       if (activeLesson) {
         await put('lessons', { ...activeLesson, mindMap: data.mindMap });
       }
@@ -745,6 +593,8 @@ export default function SubjectPage({ system, sub }: { system: string; sub: stri
 
   // Keep subTab synced with category
   const activeTool = toolsForCat.some((t) => t.id === subTab) ? subTab : toolsForCat[0]?.id || 'lessons';
+
+  if (!sys) return <p>{t('empty')}</p>;
 
   return (
     <div className="subject-workspace">
@@ -874,16 +724,34 @@ export default function SubjectPage({ system, sub }: { system: string; sub: stri
             {mmError && <div className="warn">{mmError}</div>}
             <MindMapView
               data={
-                activeLesson?.mindMap || {
-                  id: 'sys-root',
-                  label: currentSub[lang] || sys[lang],
-                  detail: fa ? `نقشه مفهومی جامع سرفصل ${currentSub.fa}` : `Overview concept map for ${currentSub.en}`,
-                  children: sys.subs.slice(0, 6).map((s) => ({
-                    id: s.id,
-                    label: s[lang],
-                    detail: fa ? `شاخه فرعی ${s.fa}` : `Subtopic: ${s.en}`,
-                  })),
-                }
+                activeLesson?.mindMap?.children?.length
+                  ? activeLesson.mindMap
+                  : activeLesson
+                  ? buildRichMindMapFromLesson(activeLesson, fa)
+                  : {
+                      id: 'sys-root',
+                      label: currentSub[lang] || sys[lang],
+                      detail: fa
+                        ? `نقشه مفهومی جامع سرفصل ${currentSub.fa}. با افزودن درس یا تولید با AI، این نقشه با تمام فصل‌ها، مثال‌ها و نکات طلایی کامل می‌شود.`
+                        : `Overview concept map for ${currentSub.en}. Add a lesson or generate with AI for deeper branches.`,
+                      children: sys.subs.slice(0, 6).map((s) => ({
+                        id: s.id,
+                        label: s[lang],
+                        detail: fa ? `شاخه فرعی ${s.fa} در مجموعه ${sys.fa}` : `Subtopic ${s.en} inside ${sys.en}`,
+                        children: [
+                          {
+                            id: `${s.id}-core`,
+                            label: fa ? 'مبانی و مکانیسم' : 'Core principles',
+                            detail: fa ? `مرور تعاریف، ساختار و اصول پایه در ${s.fa}` : `Core theory and principles for ${s.en}`,
+                          },
+                          {
+                            id: `${s.id}-apply`,
+                            label: fa ? 'مثال و کاربرد عملی' : 'Practical examples',
+                            detail: fa ? `سناریوها، پروتکل‌ها و خطاهای رایج در ${s.fa}` : `Scenarios, protocols, and pitfalls in ${s.en}`,
+                          },
+                        ],
+                      })),
+                    }
               }
               system={system}
               generating={mmGenerating}

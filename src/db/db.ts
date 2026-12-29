@@ -285,6 +285,7 @@ export async function resetAll() {
     localStorage.removeItem('lumi.seeded.v2');
     localStorage.removeItem('lumi.seeded.v3');
     localStorage.removeItem('lumi.seeded.v4');
+    localStorage.removeItem('lumi.seeded.v5');
     localStorage.removeItem('lumi.profile.v1');
     localStorage.removeItem('lumi.daily.v1');
     localStorage.removeItem(OUTBOX_KEY);
@@ -348,6 +349,21 @@ export async function ensureSeedData(seed: {
       }
       if (toPut.length > 0) await putManyLocalOnly('lessons', toPut);
       localStorage.setItem('lumi.seeded.v4', '1');
+    }
+
+    if (localStorage.getItem('lumi.seeded.v5') !== '1') {
+      const fixSeedSub = async (storeName: StoreName, id: string, system: string, sub: string) => {
+        const cur = await getOne<any>(storeName, id);
+        if (cur && cur.seeded && !cur.userModified && (cur.system !== system || cur.sub !== sub)) {
+          await putLocalOnly(storeName, { ...cur, system, sub });
+        }
+      };
+      await fixSeedSub('lessons', 'seed-lesson-react', 'programming', 'git');
+      await fixSeedSub('questions', 'seed-q-5', 'programming', 'git');
+      await fixSeedSub('cards', 'seed-c-6', 'programming', 'git');
+      await fixSeedSub('questions', 'seed-q-7', 'biomedical', 'exp-design');
+      await fixSeedSub('cards', 'seed-c-8', 'biomedical', 'exp-design');
+      localStorage.setItem('lumi.seeded.v5', '1');
     }
   } catch {
     // ignore seed errors in restricted storage environments

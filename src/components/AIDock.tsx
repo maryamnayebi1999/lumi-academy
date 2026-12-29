@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BookmarkPlus, ExternalLink, Globe, Send, Sparkles, X } from 'lucide-react';
 import { put, uid } from '../db/db';
 import { AIDockRequest, onAIDockOpen } from '../lib/aiBus';
+import { checkAiHealth } from '../lib/apiClient';
 import { askLumiSmart, LiveSource } from '../lib/liveWeb';
 import { today } from '../lib/util';
 import { Markdown } from './Markdown';
@@ -34,10 +35,7 @@ export function AIDock({ routeContext }: { routeContext: string }) {
   stateRef.current = { messages, useWebSearch, contextText, system, lang, routeContext, busy };
 
   useEffect(() => {
-    fetch('/api/health')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setAiReady(Boolean(d?.aiConfigured)))
-      .catch(() => setAiReady(false));
+    checkAiHealth().then((d) => setAiReady(d.aiConfigured));
   }, []);
 
   const sendPrompt = async (promptText: string, overrides?: { web?: boolean; ctx?: string; sys?: string }) => {

@@ -18,6 +18,7 @@ import { AIResults } from '../components/AIResults';
 import { Markdown } from '../components/Markdown';
 import { put, uid } from '../db/db';
 import { useI18n } from '../i18n';
+import { checkAiHealth } from '../lib/apiClient';
 import { createCardsFromTextOrImage, executeLumiAiAction } from '../lib/autoExecuteAi';
 import { go } from '../lib/hooks';
 import { askLumiSmart, LiveSource, runServerOrClientWebSearch } from '../lib/liveWeb';
@@ -63,10 +64,7 @@ export default function AIPage() {
   const [webSources, setWebSources] = useState<LiveSource[]>([]);
 
   useEffect(() => {
-    fetch('/api/health')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setHealth(d || { aiConfigured: false }))
-      .catch(() => setHealth({ aiConfigured: false }));
+    checkAiHealth().then((d) => setHealth({ aiConfigured: d.aiConfigured }));
   }, []);
 
   const ask = async (override?: string, forceAction?: string) => {

@@ -76,3 +76,26 @@ export function useOnlineStatus() {
 
   return isOnline;
 }
+
+export function useOfflineCacheReady() {
+  const [cacheReady, setCacheReady] = useState<boolean>(() => {
+    if (typeof navigator === 'undefined') return false;
+    return Boolean(navigator.serviceWorker?.controller);
+  });
+
+  useEffect(() => {
+    const onReady = () => setCacheReady(true);
+    window.addEventListener('lumi-offline-ready', onReady);
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.ready
+        .then((reg) => {
+          if (reg.active) setCacheReady(true);
+        })
+        .catch(() => {});
+    }
+    return () => window.removeEventListener('lumi-offline-ready', onReady);
+  }, []);
+
+  return cacheReady;
+}
+

@@ -6,6 +6,7 @@ import { READING_STATUS_META, ReadingStatus, SourceKind } from '../data/personal
 import { useI18n } from '../i18n';
 import { go } from '../lib/hooks';
 import { today } from '../lib/util';
+import { apiFetchJson } from '../lib/apiClient';
 import { newSM2 } from '../lib/sm2';
 import { LazyArea, LazyInput } from '../components/Lazy';
 import { Markdown } from '../components/Markdown';
@@ -330,18 +331,22 @@ function Viewer({ doc, lessons, onBack }: { doc: any; lessons: any[]; onBack: ()
     setBusy(true);
     setMsg('');
     try {
-      const resp = await fetch('/api/ai/analyze-source', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: doc.title,
-          text: text.slice(0, 14000),
-          system: normalizeSystemId(doc.category),
-          lang,
-        }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data?.error || `HTTP ${resp.status}`);
+      const res = await apiFetchJson<any>(
+        '/api/ai/analyze-source',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: doc.title,
+            text: text.slice(0, 14000),
+            system: normalizeSystemId(doc.category),
+            lang,
+          }),
+        },
+        lang
+      );
+      if (!res.ok || !res.data) throw new Error(res.error || 'Analysis failed');
+      const data = res.data;
       setAiSummary(data.summaryMarkdown);
       await upd({ aiSummary: data.summaryMarkdown, extractedChapters: data.chapters || [] });
       if (Array.isArray(data.flashcards) && data.flashcards.length) {

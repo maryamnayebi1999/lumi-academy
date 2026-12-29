@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Sparkles,
 } from 'lucide-react';
+import { BookReader } from '../components/BookReader';
 import { LessonAnnotator } from '../components/LessonAnnotator';
 import { Markdown } from '../components/Markdown';
 import { MindMapView } from '../components/MindMapView';
@@ -30,6 +31,7 @@ import {
 } from '../lib/curriculumEngine';
 import { go, usePref } from '../lib/hooks';
 import { today } from '../lib/util';
+import { apiFetchJson } from '../lib/apiClient';
 
 function loadSavedDaily(dateStr: string): DailyLearningBundle | null {
   try {
@@ -68,6 +70,7 @@ export default function DailyLearningPage() {
   // Featured Daily Master Lesson state
   const dailyMaster = useMemo(() => getDailyMasterLesson(todayStr), [todayStr]);
   const [masterMode, setMasterMode] = useState<'lesson' | 'mindmap' | 'cinema'>('lesson');
+  const [openAsBook, setOpenAsBook] = useState(false);
   const [lessonSaved, setLessonSaved] = useState(false);
   const [liveMasterBusy, setLiveMasterBusy] = useState(false);
   const [liveMasterOverride, setLiveMasterOverride] = useState<{
@@ -129,13 +132,17 @@ export default function DailyLearningPage() {
         .slice(0, 8)
         .map((m: any) => `${m.system}: ${m.question?.slice(0, 80)}`);
 
-      const resp = await fetch('/api/ai/daily-package', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ budgetMin, pendingTopics, weakAreas, useWebSearch: useWeb, lang }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data?.error || `HTTP ${resp.status}`);
+      const res = await apiFetchJson<any>(
+        '/api/ai/daily-package',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ budgetMin, pendingTopics, weakAreas, useWebSearch: useWeb, lang }),
+        },
+        lang
+      );
+      if (!res.ok || !res.data) throw new Error(res.error || 'AI unavailable');
+      const data = res.data;
 
       const blocks = (data.blocks || []).map((b: any, idx: number) => ({
         trackId: `ai-${idx}`,
@@ -178,19 +185,23 @@ export default function DailyLearningPage() {
     setLiveMasterBusy(true);
     setMsg('');
     try {
-      const resp = await fetch('/api/ai/generate-lesson', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          topic: dailyMaster.titleEn,
-          system: dailyMaster.system,
-          level: 'intermediate',
-          lang,
-          useWebSearch: true,
-        }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data?.error || `HTTP ${resp.status}`);
+      const res = await apiFetchJson<any>(
+        '/api/ai/generate-lesson',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topic: dailyMaster.titleEn,
+            system: dailyMaster.system,
+            level: 'intermediate',
+            lang,
+            useWebSearch: true,
+          }),
+        },
+        lang
+      );
+      if (!res.ok || !res.data) throw new Error(res.error || (fa ? 'به‌روزرسانی زنده ناموفق بود.' : 'Live refresh failed.'));
+      const data = res.data;
       const gen = data.lesson;
       const refs = Array.isArray(gen.references) ? gen.references : [];
       if (Array.isArray(data.sources)) {
@@ -428,6 +439,13 @@ export default function DailyLearningPage() {
               <button
                 type="button"
                 className="btn sm"
+                onClick={() => setOpenAsBook(true)}
+              >
+                <BookOpen size={13} /> {fa ? 'باز کردن کتاب تمام‌صفحه' : 'Open Full Book'}
+              </button>
+              <button
+                type="button"
+                className="btn sm"
                 disabled={liveMasterBusy}
                 onClick={refreshLiveDailyLesson}
               >
@@ -456,6 +474,35 @@ export default function DailyLearningPage() {
               </button>
             </div>
           </div>
+
+          {openAsBook && (
+            <BookReader
+              lesson={{
+                id: `${dailyMaster.id}-${todayStr}`,
+                system: dailyMaster.system,
+                sub: dailyMaster.sub,
+                title: displayedTitle,
+                description: fa ? dailyMaster.descriptionFa : dailyMaster.descriptionEn,
+                difficulty: 'intermediate',
+                durationMin: dailyMaster.durationMin,
+                objectives: dailyMaster.objectivesFa,
+                content: displayedContent,
+                keyPoints: dailyMaster.keyPointsFa,
+                references: displayedRefs,
+                mindMap: dailyMaster.mindMap,
+                slides: dailyMaster.slides,
+                imageUrl: dailyMaster.imageUrl,
+                done: false,
+              }}
+              onClose={() => setOpenAsBook(false)}
+              onEdit={() => setOpenAsBook(false)}
+              onOpenQuiz={() => {
+                setOpenAsBook(false);
+                go('quizzes');
+              }}
+              onRegenerateMindMap={async () => {}}
+            />
+          )}
 
           {masterMode === 'lesson' && (
             <div style={{ marginTop: 12 }}>

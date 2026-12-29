@@ -1,10 +1,20 @@
+import { rmSync } from 'node:fs';
+import path from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+const stripAiStudioScreenshots = () => ({
+  name: 'strip-aistudio-screenshots',
+  closeBundle() {
+    rmSync(path.resolve('dist/assets/aistudio'), { recursive: true, force: true });
+  },
+});
+
 export default defineConfig({
   base: './',
   plugins: [
+    stripAiStudioScreenshots(),
     react(),
     VitePWA({
       registerType: 'autoUpdate',
@@ -43,6 +53,18 @@ export default defineConfig({
               cacheableResponse: { statuses: [0, 200] },
             },
           },
+          {
+            urlPattern: /^https:\/\/upload\.wikimedia\.org\/.*/i,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'wikimedia-edu-images',
+              expiration: {
+                maxEntries: 80,
+                maxAgeSeconds: 60 * 60 * 24 * 30,
+              },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
         ],
       },
       manifest: {
@@ -61,8 +83,7 @@ export default defineConfig({
         ],
       },
       devOptions: {
-        enabled: true,
-        type: 'module',
+        enabled: false,
       },
     }),
   ],

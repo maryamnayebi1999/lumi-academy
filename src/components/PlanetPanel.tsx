@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { getSystemClusters, SubCluster, sysById } from '../data/galaxy';
+import { getSystemClusters, normalizeSystemId, SubCluster, sysById } from '../data/galaxy';
 import { useStore } from '../db/db';
 import { useI18n } from '../i18n';
 import { go } from '../lib/hooks';
@@ -48,10 +48,9 @@ export function PlanetPanel({ id, stats }: { id: string; stats: Stats }) {
   const [activeCluster, setActiveCluster] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  if (!s) return null;
-
   // Resolve clusters (predefined or dynamically structured groups)
   const clusters: SubCluster[] = useMemo(() => {
+    if (!s) return [];
     const predefined = getSystemClusters(s.id);
     if (predefined && predefined.length > 0) return predefined;
 
@@ -71,14 +70,9 @@ export function PlanetPanel({ id, stats }: { id: string; stats: Stats }) {
     return generated;
   }, [s]);
 
-  const ps = stats.perSystem[s.id] || { done: 0, total: 0, progress: 0 };
-  const sysTopics = curriculum.filter((c: any) => c.system === s.id);
-  const inProgCount = sysTopics.filter(
-    (c: any) => c.status === 'in_progress' || c.status === 'started'
-  ).length;
-
   // Clusters with their corresponding filtered subtopics
   const clustersWithSubs = useMemo(() => {
+    if (!s) return [];
     const q = searchQuery.trim().toLowerCase();
 
     return clusters
@@ -97,7 +91,15 @@ export function PlanetPanel({ id, stats }: { id: string; stats: Stats }) {
         };
       })
       .filter((cluster) => cluster.subs.length > 0);
-  }, [clusters, s.subs, activeCluster, searchQuery]);
+  }, [clusters, s, activeCluster, searchQuery]);
+
+  if (!s) return null;
+
+  const ps = stats.perSystem[s.id] || { done: 0, total: 0, progress: 0 };
+  const sysTopics = curriculum.filter((c: any) => c.system === s.id);
+  const inProgCount = sysTopics.filter(
+    (c: any) => c.status === 'in_progress' || c.status === 'started'
+  ).length;
 
   const totalVisibleSubs = clustersWithSubs.reduce((acc, c) => acc + c.subs.length, 0);
 
@@ -248,7 +250,7 @@ export function PlanetPanel({ id, stats }: { id: string; stats: Stats }) {
                       <div className="axis-subtopics-branch-list">
                         {cluster.subs.map((sub) => {
                           const subLessons = lessons.filter(
-                            (l: any) => l.system === s.id && l.sub === sub.id
+                            (l: any) => normalizeSystemId(l.system) === s.id && l.sub === sub.id
                           );
                           const subDoneCount = subLessons.filter((l: any) => l.done).length;
 
@@ -480,7 +482,7 @@ export function PlanetPanel({ id, stats }: { id: string; stats: Stats }) {
                               <div className="cluster-accordion-subtopics">
                                 {s.subs.map((sub) => {
                                   const subLessons = lessons.filter(
-                                    (l: any) => l.system === s.id && l.sub === sub.id
+                                    (l: any) => normalizeSystemId(l.system) === s.id && l.sub === sub.id
                                   );
                                   const subDoneCount = subLessons.filter((l: any) => l.done).length;
 
@@ -564,7 +566,7 @@ export function PlanetPanel({ id, stats }: { id: string; stats: Stats }) {
                                   <div className="cluster-accordion-subtopics">
                                     {clusterSubs.map((sub) => {
                                       const subLessons = lessons.filter(
-                                        (l: any) => l.system === s.id && l.sub === sub.id
+                                        (l: any) => normalizeSystemId(l.system) === s.id && l.sub === sub.id
                                       );
                                       const subDoneCount = subLessons.filter((l: any) => l.done).length;
 

@@ -366,7 +366,7 @@ export const SEED_LESSONS: SeedLesson[] = [
   {
     id: 'seed-lesson-react',
     system: 'programming',
-    sub: 'react',
+    sub: 'git',
     title: 'معماری مدرن React و TypeScript: جریان داده، رندر بهینه و الگوهای State',
     description: 'درک چرخه رندر، جدول مقایسه Hooks، مایندمپ مدیریت وضعیت و بهینه‌سازی بدون پیچیدگی اضافی',
     difficulty: 'intermediate',
@@ -1043,7 +1043,7 @@ export const SEED_QUESTIONS = [
   {
     id: 'seed-q-5',
     system: 'programming',
-    sub: 'react',
+    sub: 'git',
     kind: 'mcq',
     difficulty: 'intermediate',
     question: 'کدام گزینه کاربرد صحیح hook `useRef` در React را نشان می‌دهد؟',
@@ -1072,8 +1072,8 @@ export const SEED_QUESTIONS = [
   },
   {
     id: 'seed-q-7',
-    system: 'research',
-    sub: 'pico',
+    system: 'biomedical',
+    sub: 'exp-design',
     kind: 'mcq',
     difficulty: 'beginner',
     question: 'برای پاسخ به یک سؤال در مورد **پیش‌آگهی (Prognosis)** یک بیماری در طول زمان، کدام طرح مطالعه مناسب‌ترین گزینه است؟',
@@ -1176,7 +1176,7 @@ export const SEED_CARDS = [
   {
     id: 'seed-c-6',
     system: 'programming',
-    sub: 'react',
+    sub: 'git',
     front: 'چرا نباید از index آرایه به عنوان `key` در لیست‌های پویا در React استفاده کرد؟',
     back: 'هنگام حذف، درج یا مرتب‌سازی، indexها جابه‌جا می‌شوند و React وضعیت (State) و انیمیشن را به آیتم اشتباه متصل می‌کند.',
     hint: 'Reconciliation بر پایه identity است.',
@@ -1203,8 +1203,8 @@ export const SEED_CARDS = [
   },
   {
     id: 'seed-c-8',
-    system: 'research',
-    sub: 'pico',
+    system: 'biomedical',
+    sub: 'exp-design',
     front: 'حروف PICO در طراحی سؤال پژوهش مخفف چیست؟',
     back: 'P: Population/Problem\nI: Intervention/Exposure\nC: Comparison\nO: Outcome',
     hint: '۴ ستون جستجوی ساختاریافته',

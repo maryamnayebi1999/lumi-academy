@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Cloud, CloudOff, Download, RefreshCw, UserCheck } from 'lucide-react';
+import { CheckCircle2, Cloud, CloudOff, Download, HardDrive, RefreshCw, UserCheck } from 'lucide-react';
 import { loginWithGoogle, runFullBidirectionalSync, useCloudSyncState } from '../db/firebaseClient';
-import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
+import { useStore } from '../db/db';
+import { useOfflineCacheReady, useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 import { useI18n } from '../i18n';
 import { go } from '../lib/hooks';
 
@@ -168,6 +169,39 @@ function userShortLabel(displayName: string | null, email: string | null, fa: bo
   return fa ? 'حساب من' : 'Account';
 }
 
+export const OfflineReadyStatus: React.FC = () => {
+  const { lang } = useI18n();
+  const fa = lang === 'fa';
+  const isOnline = useOnlineStatus();
+  const swReady = useOfflineCacheReady();
+  const lessons = useStore('lessons');
+  const cards = useStore('cards');
+  const notes = useStore('notes');
+
+  return (
+    <div className="glass-in" style={{ marginTop: 14, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        {swReady || lessons.length > 0 ? (
+          <CheckCircle2 size={18} className="text-emerald-300 shrink-0" />
+        ) : (
+          <HardDrive size={18} className="text-amber-300 shrink-0" />
+        )}
+        <div>
+          <strong style={{ display: 'block', fontSize: 13.5 }}>
+            {fa ? 'دسترسی آفلاین کتاب‌ها و داده‌ها فعال است' : 'Offline Books & Data Ready'}
+          </strong>
+          <small className="muted">
+            {fa
+              ? `${lessons.length} درس · ${cards.length} فلش‌کارت · ${notes.length} یادداشت و هایلایت روی حافظه دستگاه (${isOnline ? 'آنلاین' : 'حالت آفلاین'})`
+              : `${lessons.length} lessons · ${cards.length} cards · ${notes.length} notes stored locally (${isOnline ? 'Online' : 'Offline'})`}
+          </small>
+        </div>
+      </div>
+      <PWAInstallButton />
+    </div>
+  );
+};
+
 export const OfflineIndicator: React.FC = () => {
   const { lang } = useI18n();
   const fa = lang === 'fa';
@@ -185,10 +219,11 @@ export const OfflineIndicator: React.FC = () => {
       <span>
         {fa
           ? sync.user
-            ? 'حالت آفلاین — تغییرات روی دستگاه ذخیره می‌شوند و پس از اتصال خودکار همگام خواهند شد.'
-            : 'حالت آفلاین فعال است — تمام درس‌ها و یادداشت‌ها روی دستگاه ذخیره می‌شوند.'
-          : 'Offline Mode — Changes saved locally and synced once online.'}
+            ? 'حالت آفلاین — تمام کتاب‌ها باز می‌شوند و تغییرات پس از اتصال همگام خواهند شد.'
+            : 'حالت آفلاین فعال است — تمام کتاب‌ها، هایلایت‌ها و یادداشت‌ها در دسترس هستند.'
+          : 'Offline Mode — All books and annotations work offline.'}
       </span>
     </div>
   );
 };
+

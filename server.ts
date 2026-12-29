@@ -334,6 +334,13 @@ async function createInteractionResilient(
 async function createServer() {
   const app = express();
   app.use(express.json({ limit: '6mb' }));
+  app.use('/api', (req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+    next();
+  });
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -463,9 +470,15 @@ async function createServer() {
 
       const { interaction } = await createInteractionResilient(ai, {
         model: 'gemini-helium',
-        input: `Create a rich, scientifically accurate hierarchical mind map for: "${topic.trim()}".\n${notes ? `Additional context:\n${String(notes).slice(0, 4000)}` : ''}\nLanguage: ${lang === 'fa' ? 'Persian (with key English technical terms in parentheses)' : 'English'}.`,
+        input: `Create a deeply detailed, university/physician-grade hierarchical mind map for: "${topic.trim()}".\n${notes ? `Additional context:\n${String(notes).slice(0, 6000)}` : ''}\nLanguage: ${lang === 'fa' ? 'Persian (with accurate English technical terms in parentheses)' : 'English'}.`,
         system_instruction:
-          `${LEARNER_PROFILE_PROMPT}\nGenerate a well-balanced educational mind map with 1 root topic, 4-5 main branches, and 2-4 sub-nodes per branch.`,
+          `${LEARNER_PROFILE_PROMPT}
+Generate a comprehensive, information-rich educational mind map:
+- 1 central root node with a clear executive summary in "detail".
+- 5 to 6 distinct main branches covering: Core Mechanism/Theory, Classification & Differential/Comparison, Step-by-Step Protocol/Algorithm, Latest Evidence/Guidelines & Updates, Common Pitfalls/Complications, and Practical/Clinical Cases.
+- 3 to 4 detailed sub-nodes under EVERY main branch.
+- Every node MUST have a substantive "detail" (2–4 informative sentences — never one-liners!).
+- Include "pearl" (key formula, cutoff, threshold, or exam pearl) and "example" (a concise concrete practical/clinical example) on sub-nodes whenever helpful.`,
         response_format: {
           type: 'text',
           mime_type: 'application/json',
@@ -476,6 +489,7 @@ async function createServer() {
               id: { type: 'string' },
               label: { type: 'string' },
               detail: { type: 'string' },
+              pearl: { type: 'string' },
               color: { type: 'string' },
               children: {
                 type: 'array',
@@ -485,6 +499,8 @@ async function createServer() {
                     id: { type: 'string' },
                     label: { type: 'string' },
                     detail: { type: 'string' },
+                    pearl: { type: 'string' },
+                    example: { type: 'string' },
                     color: { type: 'string' },
                     children: {
                       type: 'array',
@@ -495,6 +511,20 @@ async function createServer() {
                           label: { type: 'string' },
                           detail: { type: 'string' },
                           pearl: { type: 'string' },
+                          example: { type: 'string' },
+                          children: {
+                            type: 'array',
+                            items: {
+                              type: 'object',
+                              properties: {
+                                id: { type: 'string' },
+                                label: { type: 'string' },
+                                detail: { type: 'string' },
+                                pearl: { type: 'string' },
+                              },
+                              required: ['id', 'label', 'detail'],
+                            },
+                          },
                         },
                         required: ['id', 'label', 'detail'],
                       },
@@ -535,91 +565,101 @@ async function createServer() {
 
       // Step 1: Fetch real web evidence & Wikimedia medical images in parallel
       const [webResult, fetchedImages] = await Promise.all([
-        useWebSearch ? runLiveWebSearch(`${cleanTopic} ${system} guideline`, 3) : Promise.resolve({ summaryText: '', sources: [] as LiveWebSource[] }),
-        fetchEducationalImages(cleanTopic, system, 3),
+        useWebSearch ? runLiveWebSearch(`${cleanTopic} ${system} latest guideline 2025 2026 review`, 5) : Promise.resolve({ summaryText: '', sources: [] as LiveWebSource[] }),
+        fetchEducationalImages(cleanTopic, system, 4),
       ]);
       const webSources = webResult.sources || [];
       const webContext = webResult.summaryText || '';
 
       const templateHint =
         system === 'medicine'
-          ? `Write a COMPLETE, zero-to-100, physician-grade clinical textbook lesson following ALL 18 structured Markdown sections (use ## headings):
-1. اهداف یادگیری بالینی (Learning Objectives)
-2. تعریف دقیق و طبقه‌بندی بر اساس آخرین گایدلاین‌ها (Latest Guideline Definition & Classification — e.g., ADA 2025/2026, ESH/ESC/AHA 2025, Surviving Sepsis, IDSA, GOLD, etc. — name society & year accurately)
-3. پاتوفیزیولوژی و مکانیسم مولکولی/بالینی (Pathophysiology)
-4. اپیدمیولوژی، عوامل خطر و پیشگیری
-5. تظاهرات بالینی و شرح حال/معاینه هدفمند
-6. تشخیص افتراقی (Differential Diagnosis — include a Markdown comparison table!)
-7. الگوریتم تشخیصی گام‌به‌گام (Step-by-step Diagnostic Algorithm)
-8. تفسیر آزمایش‌ها و تصویربرداری (Labs, ECG, CT/MRI/Ultrasound Findings — include a Markdown table of key findings!)
-9. درمان سرپایی در برابر درمان اورژانس/بستری (Outpatient vs Emergency Management — ALWAYS separated cleanly in a Markdown table!)
-10. فارماکولوژی، دوزها و ملاحظات بارداری/کلیه/کبد (Do NOT fabricate uncertain doses — mark "نیازمند تأیید در منبع رسمی" if uncertain)
-11. علائم هشدار و Red Flags فوری
-12. اندیکاسیون‌های بستری، ICU و ارجاع
-13. پیگیری، پایش و آموزش بیمار
-14. نکات طلایی بالینی (High-Yield Pearls)
-15. اشتباهات رایج پزشکان (Common Pitfalls)
-16. یک کیس بالینی کامل با شرح‌حال، یافته‌ها و تصمیم‌گیری گام‌به‌گام
-17. سه سؤال چهارگزینه‌ای (MCQ) استاندارد آزمون با پاسخ تشریحی
-18. خلاصه اجرایی و چک‌لیست تصمیم‌گیری بالینی سریع`
+          ? `Write a COMPLETE, multi-page, authoritative physician-grade textbook chapter (target 2,800–4,200 words — rich, thorough prose, NEVER brief bullet stubs!). Follow ALL 18 numbered ## sections:
+## 1. اهداف یادگیری بالینی و پیش‌نیازها
+## 2. تعریف دقیق، طبقه‌بندی و آخرین یافته‌های گایدلاین‌ها (نام گایدلاین، انجمن علمی و سال 2024–2026 را دقیق بنویسید)
+## 3. پاتوفیزیولوژی و مکانیسم مولکولی و سلولی (گام‌به‌گام و عمیق)
+## 4. اپیدمیولوژی، عوامل خطر، غربالگری و پیشگیری
+## 5. تظاهرات بالینی، شرح‌حال و معاینه فیزیکی هدفمند
+## 6. تشخیص افتراقی (همراه با جدول مقایسه کامل Markdown!)
+## 7. الگوریتم تشخیصی گام‌به‌گام (همراه با یک بلوک \`\`\`diagram نوع flow!)
+## 8. تفسیر آزمایش‌ها، نوار قلب و تصویربرداری (همراه با جدول کامل یافته‌ها و مقادیر کلیدی!)
+## 9. درمان سرپایی در برابر درمان اورژانس و بستری (همیشه با جدول مقایسه جداگانه!)
+## 10. فارماکولوژی، دوزها، تداخلات و ملاحظات بارداری/کلیه/کبد (هرجا دوز قطعی نیست بنویسید «نیازمند تأیید در منبع رسمی»)
+## 11. علائم هشدار و Red Flags فوری
+## 12. اندیکاسیون‌های بستری، ICU و مشاوره تخصصی
+## 13. پایش، پیگیری، پیش‌آگهی و آموزش بیمار
+## 14. تازه‌ترین یافته‌های پژوهشی و به‌روزرسانی‌های جدید (Latest Evidence & Trials)
+## 15. نکات طلایی بالینی و اشتباهات رایج (Pearls & Pitfalls)
+## 16. دو کیس بالینی کامل و واقعی (مثال اول سرپایی، مثال دوم اورژانسی/پیچیده) با حل تحلیلی گام‌به‌گام
+## 17. پنج سؤال چهارگزینه‌ای (MCQ) استاندارد آزمون با پاسخ تشریحی کامل
+## 18. خلاصه اجرایی و چک‌لیست تصمیم‌گیری سریع`
           : system === 'aesthetic'
-          ? `Write a COMPLETE, physician-grade aesthetic medicine textbook lesson with ALL 15 Markdown sections:
-1. مکانیسم اثر (MOA) و علم پایه
-2. فرمولاسیون و ویژگی‌های بیوفیزیکی/رئولوژیک (G′, cohesivity, dilution)
-3. شواهد علمی در برابر اجماع بالینی (Evidence vs Consensus)
-4. انتخاب مناسب بیمار و ارزیابی قبل از تزریق
-5. کنترااندیکاسیون‌های مطلق و نسبی
-6. آناتومی ۵ لایه صورت و شریان‌های پرخطر (Danger Zones)
-7. طراحی درمان و انتخاب عمق/وسیله (سوزن در برابر کانولا)
-8. جدول مقایسه علمی محصولات/تکنیک‌ها
-9. نتایج مورد انتظار و زمان شروع/ماندگاری اثر
-10. عوارض شایع و مدیریت آن‌ها
-11. عوارض اورژانسی (به‌ویژه انسداد عروقی و پروتکل هیالورونیداز)
-12. تفکیک آموزش علمی از برچسب تأییدشده محصول و آموزش عملی تحت نظارت
-13. مراقبت‌های پس از اقدام (Post-Care)
-14. سناریوی مشاوره و رضایت آگاهانه بیمار
-15. نکات کلیدی و مراجع معتبر`
+          ? `Write a COMPLETE, multi-page, physician-grade aesthetic medicine textbook chapter (target 2,500–3,800 words — rich prose, tables, diagrams, worked examples!). Include ALL 15 numbered ## sections:
+## 1. مکانیسم اثر (MOA) و علم پایه بافتی
+## 2. فرمولاسیون و ویژگی‌های بیوفیزیکی/رئولوژیک (G′, cohesivity, dilution, crosslinking)
+## 3. شواهد علمی جدید در برابر اجماع بالینی (Latest Evidence 2024–2026)
+## 4. انتخاب مناسب بیمار و ارزیابی کامل قبل از اقدام
+## 5. کنترااندیکاسیون‌های مطلق و نسبی
+## 6. آناتومی ۵ لایه صورت و شریان‌های پرخطر (Danger Zones — همراه با یک بلوک \`\`\`diagram نوع layers!)
+## 7. طراحی درمان، انتخاب عمق و وسیله (سوزن در برابر کانولا — با جدول مقایسه!)
+## 8. جدول مقایسه علمی محصولات و تکنیک‌ها
+## 9. نتایج مورد انتظار، زمان شروع و نمودار ماندگاری اثر (همراه با یک بلوک \`\`\`chart!)
+## 10. عوارض شایع و مدیریت مرحله‌به‌مرحله آن‌ها
+## 11. عوارض اورژانسی (به‌ویژه انسداد عروقی و پروتکل گام‌به‌گام هیالورونیداز — با بلوک \`\`\`diagram!)
+## 12. تفکیک آموزش علمی از برچسب تأییدشده محصول و آموزش تحت نظارت
+## 13. مراقبت‌های پس از اقدام (Post-Care) و پیگیری
+## 14. دو سناریوی مشاوره واقعی و رضایت آگاهانه بیمار
+## 15. چک‌لیست ایمنی، نکات کلیدی و سؤالات مروری با پاسخ تشریحی`
           : system === 'biomedical'
-          ? `Write a COMPLETE zero-to-100 biomedical & wet-lab textbook lesson: molecular mechanisms, step-by-step SOP workflow (biosafety, sterile technique, controls, replicates, troubleshooting), Markdown comparison tables, clinical/PhD translation, common mistakes, and 3 MCQ questions with answers.`
-          : `Write a COMPLETE zero-to-100 structured textbook lesson from fundamentals to applied mastery with clear ## headings, Markdown comparison tables, concrete worked examples, common mistakes, and 3 practice questions with solutions.`;
+          ? `Write a COMPLETE, multi-page biomedical & wet-lab textbook chapter (target 2,500–3,800 words): deep molecular mechanisms, latest 2024–2026 research findings, complete step-by-step SOP workflow (biosafety, sterile technique, controls, replicates, troubleshooting), at least 3 Markdown comparison tables, 1–2 \`\`\`diagram flow blocks, 1 \`\`\`chart quantitative comparison block, 2 concrete experimental examples with data interpretation, common mistakes, and 4 MCQ questions with full explanations.`
+          : `Write a COMPLETE, multi-page authoritative textbook chapter (target 2,400–3,600 words) from zero-to-mastery with clearly numbered ## chapter headings, rich prose paragraphs (never skimpy bullets!), latest findings/best practices, at least 3 Markdown comparison tables, 1–2 \`\`\`diagram flow blocks, 1 \`\`\`chart quantitative comparison block, 2 concrete step-by-step worked examples, common pitfalls, and 4 practice questions with detailed solutions.`;
 
       const isCoding = system === 'programming' || system === 'ai';
-      const noRawJsonRule = isCoding
-        ? 'Only use fenced code blocks for clean Python/TypeScript/SQL examples — never dump raw JSON metadata objects or lesson wrappers.'
-        : 'CRITICAL FORMATTING RULE: Output PURE, publication-grade readable Markdown prose and Markdown tables ONLY. NEVER output ANY fenced code blocks (no ```json, no ```diagram, no ```chart, no raw JSON braces { ... }).';
+      const visualBlocksRule = `VISUAL RICHNESS RULE (VERY IMPORTANT — the app renders these natively as interactive graphics inside the book!):
+- Include at least 3 rich Markdown tables (| Col 1 | Col 2 | Col 3 |).
+- Include 1 to 2 valid interactive \`\`\`diagram JSON blocks (single-line or clean valid JSON):
+  \`\`\`diagram
+  {"type":"flow","title":"عنوان الگوریتم","subtitle":"توضیح کوتاه","steps":[{"badge":"STEP 1","title":"گام اول","detail":"توضیح کامل علمی"},{"badge":"STEP 2","title":"گام دوم","detail":"توضیح کامل","alert":true}]}
+  \`\`\`
+  (Use "type":"layers" for anatomy/architecture depth stacks.)
+- Include 1 valid interactive \`\`\`chart JSON block when quantitative comparisons, prevalence, timelines, efficacy, or performance metrics exist:
+  \`\`\`chart
+  {"type":"bar","title":"عنوان نمودار","unit":"%","data":[{"label":"مورد ۱","value":78,"note":"توضیح کوتاه"},{"label":"مورد ۲","value":45,"note":"توضیح کوتاه"}]}
+  \`\`\`
+  (Supported types: "bar", "compare" with value2, or "line". Never invent fake clinical dosing or fabricated trial IDs — only use well-established textbook figures or clearly mark illustrative examples.)
+${isCoding ? '- For code examples use clean \\`\\`\\`python / \\`\\`\\`typescript / \\`\\`\\`sql blocks.' : '- Do NOT output ANY other fenced code blocks (no \\`\\`\\`json, no raw object dumps outside \\`\\`\\`chart / \\`\\`\\`diagram).'}`;
 
       const langDirective =
         lang === 'fa'
-          ? 'Write in rich, fluent, publication-grade scientific Persian with English medical/technical terminology in parentheses. Never truncate sections.'
-          : 'Write in rich, fluent, publication-grade academic English. Never truncate sections.';
+          ? 'Write in rich, fluent, publication-grade scientific Persian (books & textbook tone) with accurate English technical/medical terminology in parentheses. Expand every section thoroughly so it reads like a real multi-page chapter of a prized reference book. NEVER abbreviate or write "..." / "etc." instead of real explanations.'
+          : 'Write in rich, fluent, publication-grade academic English (textbook chapter tone). Expand every section thoroughly across multiple pages. NEVER abbreviate or truncate sections.';
 
       const proseInput = [
         `Topic: "${cleanTopic}" (Domain: ${system}, Target Level: ${level}).`,
         langDirective,
-        webContext ? `Verified Live Scientific Evidence Retrieved Now (integrate accurately; never fabricate DOIs/PMIDs):\n${webContext.slice(0, 4800)}` : '',
+        webContext ? `Verified Live Scientific Evidence Retrieved Now (integrate latest findings accurately with society/year; never fabricate DOIs/PMIDs):\n${webContext.slice(0, 5600)}` : '',
         fetchedImages.length > 0
           ? `Reference Educational Images Retrieved for This Lesson (refer to them clinically where relevant — do NOT print raw URLs inside prose; the app embeds them neatly):\n${fetchedImages.map((img, idx) => `${idx + 1}. ${img.title}`).join('\n')}`
           : '',
-        'Deliver the FULL lesson thoroughly from start to finish. Do not summarize or skip sections.',
+        'Deliver the FULL, deeply detailed multi-page textbook chapter from start to finish. Do not summarize or skip sections. Aim for rich explanations, real examples, tables, diagrams, and charts.',
       ]
         .filter(Boolean)
         .join('\n\n');
 
-      // Call A (pure Markdown prose, preferred quality model) + Call B (compact metadata/mindmap/slides JSON) in parallel!
+      // Call A (exhaustive textbook Markdown prose + tables + charts + diagrams) + Call B (rich 3-level mindmap & storyboard JSON) in parallel!
       const [proseSettled, metaSettled] = await Promise.allSettled([
         createInteractionResilient(
           ai,
           {
             input: proseInput,
-            system_instruction: `${LEARNER_PROFILE_PROMPT}\n\n${templateHint}\n\n${noRawJsonRule}`,
+            system_instruction: `${LEARNER_PROFILE_PROMPT}\n\n${templateHint}\n\n${visualBlocksRule}`,
           },
           true
         ),
         createInteractionResilient(
           ai,
           {
-            input: `Create concise structured metadata, mind map, and 4 cinema slides for the lesson topic: "${cleanTopic}" (domain: ${system}, difficulty: ${level}, language: ${lang === 'fa' ? 'Persian with English terms in parentheses' : 'English'}).`,
-            system_instruction: `${LEARNER_PROFILE_PROMPT}\nReturn ONLY compact JSON metadata — do NOT include the full lesson body text.`,
+            input: `Create rich structured metadata, a detailed multi-branch mind map (5–6 main branches, 3–4 sub-nodes each, with detail, pearl, and example), and 6 vivid cinema story slides for the textbook chapter: "${cleanTopic}" (domain: ${system}, difficulty: ${level}, language: ${lang === 'fa' ? 'Persian with English terms in parentheses' : 'English'}).`,
+            system_instruction: `${LEARNER_PROFILE_PROMPT}\nReturn ONLY compact JSON metadata — do NOT include the full lesson body text. Make the mindMap rich and deeply informative.`,
             response_format: {
               type: 'text',
               mime_type: 'application/json',
@@ -640,6 +680,7 @@ async function createServer() {
                       id: { type: 'string' },
                       label: { type: 'string' },
                       detail: { type: 'string' },
+                      pearl: { type: 'string' },
                       children: {
                         type: 'array',
                         items: {
@@ -648,6 +689,8 @@ async function createServer() {
                             id: { type: 'string' },
                             label: { type: 'string' },
                             detail: { type: 'string' },
+                            pearl: { type: 'string' },
+                            example: { type: 'string' },
                             color: { type: 'string' },
                             children: {
                               type: 'array',
@@ -658,6 +701,7 @@ async function createServer() {
                                   label: { type: 'string' },
                                   detail: { type: 'string' },
                                   pearl: { type: 'string' },
+                                  example: { type: 'string' },
                                 },
                                 required: ['id', 'label', 'detail'],
                               },

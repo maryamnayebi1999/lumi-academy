@@ -4,6 +4,7 @@ export interface MindMapNode {
   detail: string;
   color?: string;
   pearl?: string;
+  example?: string;
   children?: MindMapNode[];
 }
 
@@ -12,6 +13,7 @@ export interface LayoutNode {
   label: string;
   detail: string;
   pearl?: string;
+  example?: string;
   color: string;
   depth: number;
   x: number;
@@ -74,12 +76,12 @@ export function computeMindMapLayout(
     return node.children.reduce((acc, c) => acc + countVisibleLeaves(c), 0);
   };
 
-  const levelGapX = 240;
-  const leafStepY = 74;
+  const levelGapX = 278;
+  const leafStepY = 104;
 
   const layoutSide = (branches: MindMapNode[], side: 1 | -1, startBranchIdx: number) => {
     const totalLeaves = branches.reduce((acc, b) => acc + countVisibleLeaves(b), 0);
-    const totalHeight = Math.max(220, (totalLeaves - 1) * leafStepY);
+    const totalHeight = Math.max(280, (totalLeaves - 1) * leafStepY);
     let cursorY = centerY - totalHeight / 2;
 
     const place = (node: MindMapNode, depth: number, parent: LayoutNode, color: string, branchIdx: number) => {
@@ -93,6 +95,7 @@ export function computeMindMapLayout(
         label: node.label,
         detail: node.detail,
         pearl: node.pearl,
+        example: node.example,
         color,
         depth,
         x: nodeX,
@@ -181,7 +184,7 @@ export function addChildToMindMap(root: MindMapNode, parentId: string, child: Mi
 export function updateMindMapNode(
   root: MindMapNode,
   nodeId: string,
-  patch: Partial<Pick<MindMapNode, 'label' | 'detail' | 'pearl'>>
+  patch: Partial<Pick<MindMapNode, 'label' | 'detail' | 'pearl' | 'example'>>
 ): MindMapNode {
   if (root.id === nodeId) {
     return { ...root, ...patch };
@@ -198,6 +201,104 @@ export function deleteMindMapNode(root: MindMapNode, nodeId: string): MindMapNod
   return {
     ...root,
     children: root.children.filter((c) => c.id !== nodeId).map((c) => deleteMindMapNode(c, nodeId)),
+  };
+}
+
+/**
+ * Extracts a rich multi-branch mind map directly from a lesson's Markdown headings,
+ * bullets, objectives, and key takeaways when no AI-generated tree exists yet.
+ */
+export function buildRichMindMapFromLesson(
+  lesson: {
+    id?: string;
+    title: string;
+    description?: string;
+    content?: string;
+    objectives?: string[];
+    keyPoints?: string[];
+  },
+  fa = true
+): MindMapNode {
+  const rootId = `${lesson.id || 'lesson'}-root`;
+  const branches: MindMapNode[] = [];
+
+  if (lesson.objectives?.length) {
+    branches.push({
+      id: `${rootId}-obj`,
+      label: fa ? 'اهداف یادگیری' : 'Learning Objectives',
+      detail: lesson.objectives.join(' · '),
+      color: '#38bdf8',
+      children: lesson.objectives.slice(0, 4).map((o, i) => ({
+        id: `${rootId}-obj-${i}`,
+        label: o.length > 38 ? o.slice(0, 38) + '…' : o,
+        detail: o,
+      })),
+    });
+  }
+
+  const lines = String(lesson.content || '').replace(/\r/g, '').split('\n');
+  let curTitle = '';
+  let curBullets: string[] = [];
+  let curPara = '';
+
+  const pushSec = () => {
+    if (!curTitle || branches.length >= 6) return;
+    const cleanT = curTitle.replace(/^[0-9۰-۹]+[.)]\s*/, '').trim();
+    const children: MindMapNode[] = curBullets.slice(0, 4).map((b, j) => {
+      const stripped = b.replace(/\*\*/g, '').trim();
+      return {
+        id: `${rootId}-s${branches.length}-${j}`,
+        label: stripped.length > 38 ? stripped.slice(0, 38) + '…' : stripped,
+        detail: stripped,
+      };
+    });
+    branches.push({
+      id: `${rootId}-sec-${branches.length}`,
+      label: cleanT.length > 36 ? cleanT.slice(0, 36) + '…' : cleanT,
+      detail: (curPara || curBullets.join(' · ') || cleanT).replace(/\*\*/g, '').slice(0, 280),
+      color: BRANCH_PALETTE[branches.length % BRANCH_PALETTE.length],
+      children,
+    });
+  };
+
+  for (const ln of lines) {
+    const hm = /^##\s+(.*)$/.exec(ln);
+    if (hm) {
+      pushSec();
+      curTitle = hm[1].trim();
+      curBullets = [];
+      curPara = '';
+      continue;
+    }
+    if (!curTitle) continue;
+    if (/^\s*([-*]|\d+[.)])\s+/.test(ln)) {
+      curBullets.push(ln.replace(/^\s*([-*]|\d+[.)])\s+/, '').trim());
+    } else if (ln.trim() && !ln.trim().startsWith('|') && !ln.trim().startsWith('```') && !curPara) {
+      curPara = ln.trim();
+    }
+  }
+  pushSec();
+
+  if (lesson.keyPoints?.length && branches.length < 7) {
+    branches.push({
+      id: `${rootId}-kp`,
+      label: fa ? 'نکات طلایی و جمع‌بندی' : 'Key Takeaways',
+      detail: lesson.keyPoints.join(' · '),
+      color: '#f5c242',
+      children: lesson.keyPoints.slice(0, 4).map((k, i) => ({
+        id: `${rootId}-kp-${i}`,
+        label: k.length > 38 ? k.slice(0, 38) + '…' : k,
+        detail: k,
+        pearl: k,
+      })),
+    });
+  }
+
+  return {
+    id: rootId,
+    label: lesson.title,
+    detail: lesson.description || lesson.title,
+    children: branches,
   };
 }
 

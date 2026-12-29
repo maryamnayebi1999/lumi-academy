@@ -3,6 +3,7 @@ import { exportAll, importAll, resetAll } from '../db/db';
 import { useI18n } from '../i18n';
 import { usePref } from '../lib/hooks';
 import { download, today } from '../lib/util';
+import { OfflineReadyStatus } from '../components/PWAAndSyncUI';
 
 export default function SettingsPage() {
   const { t, lang, setLang } = useI18n(); const [motion, setMotion] = usePref('motion', 'auto'); const [quality, setQuality] = usePref('quality', 'auto'); const [cal, setCal] = usePref('calendar', 'jalali');
@@ -11,6 +12,7 @@ export default function SettingsPage() {
   const doImport = async (f?: File) => { if (!f) return; try { await importAll(await f.text()); setMsg('✓'); } catch (e: any) { setMsg('✗ ' + e.message); } };
   return (
     <div>
+      <OfflineReadyStatus />
       <label>{t('language')}<select value={lang} onChange={(e) => setLang(e.target.value as any)}><option value="fa">فارسی</option><option value="en">English</option></select></label>
       <label>{t('reducedMotion')}<select value={motion} onChange={(e) => setMotion(e.target.value)}><option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option></select></label>
       <label>{t('quality')}<select value={quality} onChange={(e) => { setQuality(e.target.value); location.reload(); }}><option value="auto">Auto</option><option value="low">Low (battery)</option><option value="high">High</option></select></label>

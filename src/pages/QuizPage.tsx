@@ -17,6 +17,7 @@ import { go } from '../lib/hooks';
 import { AIResults } from '../components/AIResults';
 import { evaluateFillBlank, evaluateOrderingAnswer, evaluateRubricChecklist } from '../lib/learning';
 import { addXP, openAIDock } from '../lib/aiBus';
+import { apiFetchJson } from '../lib/apiClient';
 
 type Q = any;
 
@@ -57,8 +58,7 @@ export default function QuizPage({ system = '', sub = '' }: { system?: string; s
 
   const pool = useMemo(() => {
     const base = qs.filter((q: Q) => (!f || normalizeSystemId(q.system) === f) && (kindFilter === 'all' || q.kind === kindFilter));
-    const exact = sub ? base.filter((q: Q) => q.sub === sub) : base;
-    return exact.length > 0 ? exact : base;
+    return sub ? base.filter((q: Q) => q.sub === sub) : base;
   }, [qs, f, sub, kindFilter]);
 
   const finished = useRef(false);
@@ -147,20 +147,23 @@ export default function QuizPage({ system = '', sub = '' }: { system?: string; s
     if (!textAnswer.trim() || gradingBusy) return;
     setGradingBusy(true);
     try {
-      const resp = await fetch('/api/ai/grade-answer', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          question: q.question,
-          expectedAnswer: q.answer || q.explanation || '',
-          userAnswer: textAnswer.trim(),
-          rubric: q.rubric || [],
-          lang,
-        }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data?.error || `HTTP ${resp.status}`);
-      setAiGrade(data);
+      const res = await apiFetchJson<any>(
+        '/api/ai/grade-answer',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            question: q.question,
+            expectedAnswer: q.answer || q.explanation || '',
+            userAnswer: textAnswer.trim(),
+            rubric: q.rubric || [],
+            lang,
+          }),
+        },
+        lang
+      );
+      if (!res.ok || !res.data) throw new Error(res.error || 'AI grading failed');
+      setAiGrade(res.data);
       setRevealed(true);
     } catch (err: any) {
       setAiGrade({ error: err?.message || 'AI grading failed' });
@@ -175,18 +178,22 @@ export default function QuizPage({ system = '', sub = '' }: { system?: string; s
     setGenBusy(true);
     setGenErr('');
     try {
-      const resp = await fetch('/api/ai/generate-quiz', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          topic: genTopic.trim(),
-          system: system || f || 'medicine',
-          count: genCount,
-          lang,
-        }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data?.error || `HTTP ${resp.status}`);
+      const res = await apiFetchJson<any>(
+        '/api/ai/generate-quiz',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topic: genTopic.trim(),
+            system: system || f || 'medicine',
+            count: genCount,
+            lang,
+          }),
+        },
+        lang
+      );
+      if (!res.ok || !res.data) throw new Error(res.error || 'Quiz generation failed');
+      const data = res.data;
       const mapped = (data.questions || []).map((gq: any) => {
         const k = ['mcq', 'tf', 'short', 'ordering', 'osce', 'fill'].includes(gq.kind) ? gq.kind : 'mcq';
         return {

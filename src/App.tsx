@@ -1,4 +1,4 @@
-import { Component, lazy, ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, ComponentType, lazy, ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { NAV, normalizeSystemId, subLabel, SYSTEMS } from './data/galaxy';
 import { SEED_CURRICULUM_TOPICS, SEED_SOURCES } from './data/personalCurriculum';
@@ -18,25 +18,68 @@ import { OfflineIndicator } from './components/PWAAndSyncUI';
 import type { Ctrl } from './galaxy/GalaxyScene';
 import celestialMasterBg from './assets/images/celestial_astrolabe_master.jpg';
 
-const GalaxyScene = lazy(() => import('./galaxy/GalaxyScene'));
-const DailyLearningPage = lazy(() => import('./pages/DailyLearningPage'));
-const ArticlesPage = lazy(() => import('./pages/ArticlesPage'));
-const LibraryPage = lazy(() => import('./pages/LibraryPage'));
-const FlashcardsPage = lazy(() => import('./pages/FlashcardsPage'));
-const QuizPage = lazy(() => import('./pages/QuizPage'));
-const PlannerPage = lazy(() => import('./pages/PlannerPage'));
-const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
-const AIPage = lazy(() => import('./pages/AIPage'));
-const ProfilePage = lazy(() => import('./pages/ProfilePage'));
-const SettingsPage = lazy(() => import('./pages/SettingsPage'));
-const SubjectPage = lazy(() => import('./pages/SubjectPage'));
-const VisualAtlasPage = lazy(() => import('./pages/VisualAtlasPage'));
-const CommandHubPage = lazy(() => import('./pages/WorkspacesPage').then((m) => ({ default: m.CommandHubPage })));
-const HistoryPage = lazy(() => import('./pages/WorkspacesPage').then((m) => ({ default: m.HistoryPage })));
-const MistakesPage = lazy(() => import('./pages/WorkspacesPage').then((m) => ({ default: m.MistakesPage })));
-const RevisionPage = lazy(() => import('./pages/WorkspacesPage').then((m) => ({ default: m.RevisionPage })));
-const CaseSimulatorPage = lazy(() => import('./pages/WorkspacesPage').then((m) => ({ default: m.CaseSimulatorPage })));
-const MindMapsAtlasPage = lazy(() => import('./pages/WorkspacesPage').then((m) => ({ default: m.MindMapsAtlasPage })));
+const RELOAD_GUARD_KEY = 'lumi.chunkReloadAt';
+
+function isChunkLoadError(err: unknown): boolean {
+  const msg = err instanceof Error ? `${err.name} ${err.message}` : String(err || '');
+  return /Importing a module script failed|Failed to fetch dynamically imported module|ChunkLoadError|error loading dynamically imported module/i.test(msg);
+}
+
+function tryOneTimeReload(): boolean {
+  try {
+    const last = Number(sessionStorage.getItem(RELOAD_GUARD_KEY) || 0);
+    if (Date.now() - last > 15000) {
+      sessionStorage.setItem(RELOAD_GUARD_KEY, String(Date.now()));
+      window.location.reload();
+      return true;
+    }
+  } catch {
+    // ignore storage restrictions
+  }
+  return false;
+}
+
+function lazyWithRetry<T extends ComponentType<any>>(
+  factory: () => Promise<{ default: T }>,
+  allowReload = true
+) {
+  return lazy(async () => {
+    try {
+      return await factory();
+    } catch (firstErr) {
+      if (!isChunkLoadError(firstErr)) throw firstErr;
+      await new Promise((r) => setTimeout(r, 300));
+      try {
+        return await factory();
+      } catch (secondErr) {
+        if (allowReload && isChunkLoadError(secondErr) && tryOneTimeReload()) {
+          return await new Promise<{ default: T }>(() => {});
+        }
+        throw secondErr;
+      }
+    }
+  });
+}
+
+const GalaxyScene = lazyWithRetry(() => import('./galaxy/GalaxyScene'), false);
+const DailyLearningPage = lazyWithRetry(() => import('./pages/DailyLearningPage'));
+const ArticlesPage = lazyWithRetry(() => import('./pages/ArticlesPage'));
+const LibraryPage = lazyWithRetry(() => import('./pages/LibraryPage'));
+const FlashcardsPage = lazyWithRetry(() => import('./pages/FlashcardsPage'));
+const QuizPage = lazyWithRetry(() => import('./pages/QuizPage'));
+const PlannerPage = lazyWithRetry(() => import('./pages/PlannerPage'));
+const AnalyticsPage = lazyWithRetry(() => import('./pages/AnalyticsPage'));
+const AIPage = lazyWithRetry(() => import('./pages/AIPage'));
+const ProfilePage = lazyWithRetry(() => import('./pages/ProfilePage'));
+const SettingsPage = lazyWithRetry(() => import('./pages/SettingsPage'));
+const SubjectPage = lazyWithRetry(() => import('./pages/SubjectPage'));
+const VisualAtlasPage = lazyWithRetry(() => import('./pages/VisualAtlasPage'));
+const CommandHubPage = lazyWithRetry(() => import('./pages/WorkspacesPage').then((m) => ({ default: m.CommandHubPage })));
+const HistoryPage = lazyWithRetry(() => import('./pages/WorkspacesPage').then((m) => ({ default: m.HistoryPage })));
+const MistakesPage = lazyWithRetry(() => import('./pages/WorkspacesPage').then((m) => ({ default: m.MistakesPage })));
+const RevisionPage = lazyWithRetry(() => import('./pages/WorkspacesPage').then((m) => ({ default: m.RevisionPage })));
+const CaseSimulatorPage = lazyWithRetry(() => import('./pages/WorkspacesPage').then((m) => ({ default: m.CaseSimulatorPage })));
+const MindMapsAtlasPage = lazyWithRetry(() => import('./pages/WorkspacesPage').then((m) => ({ default: m.MindMapsAtlasPage })));
 
 class Boundary extends Component<{ fallback: ReactNode; children: ReactNode }, { err: boolean }> {
   state = { err: false };
@@ -270,7 +313,23 @@ export default function App() {
       <AnimatePresence>
         {moduleOpen && (
           <ModuleWindow key={rawHash} title={title} onClose={() => go(route === 'subject' ? 'planet/' + a : '')}>
-            <Suspense fallback={<div className="loading">✦</div>}>{page()}</Suspense>
+            <Boundary
+              key={rawHash}
+              fallback={
+                <div className="empty-state" style={{ textAlign: 'center', padding: '2rem 1rem' }}>
+                  <p>
+                    {lang === 'fa'
+                      ? 'بارگذاری این بخش با خطای موقت مواجه شد. لطفاً صفحه را تازه‌سازی کنید.'
+                      : 'This section failed to load due to a temporary update. Please reload the page.'}
+                  </p>
+                  <button type="button" className="btn primary sm" onClick={() => window.location.reload()}>
+                    {lang === 'fa' ? 'بارگذاری مجدد' : 'Reload'}
+                  </button>
+                </div>
+              }
+            >
+              <Suspense fallback={<div className="loading">✦</div>}>{page()}</Suspense>
+            </Boundary>
           </ModuleWindow>
         )}
       </AnimatePresence>

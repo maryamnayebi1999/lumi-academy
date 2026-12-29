@@ -1,5 +1,6 @@
 import { put, putMany, uid } from '../db/db';
 import { addXP } from './aiBus';
+import { apiFetchJson } from './apiClient';
 import { LiveSource, runServerOrClientWebSearch } from './liveWeb';
 import { today } from './util';
 import {
@@ -129,19 +130,23 @@ export async function executeLumiAiAction(params: AutonomousExecutionParams): Pr
   try {
     // 1. LESSON: call /api/ai/generate-lesson and save directly into `lessons`
     if (act === 'lesson') {
-      const resp = await fetch('/api/ai/generate-lesson', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          topic: material ? `${topicText}\n\n${material.slice(0, 4000)}` : topicText,
-          system: sys,
-          level: difficulty,
-          lang,
-          useWebSearch,
-        }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok || !data?.lesson) throw new Error(data?.error || `HTTP ${resp.status}`);
+      const res = await apiFetchJson<any>(
+        '/api/ai/generate-lesson',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topic: material ? `${topicText}\n\n${material.slice(0, 4000)}` : topicText,
+            system: sys,
+            level: difficulty,
+            lang,
+            useWebSearch,
+          }),
+        },
+        lang
+      );
+      if (!res.ok || !res.data?.lesson) throw new Error(res.error || (fa ? 'خطا در تولید درس با AI.' : 'AI lesson generation failed.'));
+      const data = res.data;
       const gen = data.lesson;
       const refs: string[] = Array.isArray(gen.references) ? [...gen.references] : [];
       const sources: LiveSource[] = Array.isArray(data.sources) ? data.sources : [];
@@ -197,18 +202,22 @@ export async function executeLumiAiAction(params: AutonomousExecutionParams): Pr
 
     // 2. FLASHCARDS / VOCAB: call /api/ai/generate-flashcards and save directly into `cards`
     if (act === 'flashcards' || act === 'vocab') {
-      const resp = await fetch('/api/ai/generate-flashcards', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          topic: topicText,
-          notes: material.slice(0, 4500),
-          count: 8,
-          lang,
-        }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok || !Array.isArray(data?.cards)) throw new Error(data?.error || `HTTP ${resp.status}`);
+      const res = await apiFetchJson<any>(
+        '/api/ai/generate-flashcards',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topic: topicText,
+            notes: material.slice(0, 4500),
+            count: 8,
+            lang,
+          }),
+        },
+        lang
+      );
+      if (!res.ok || !Array.isArray(res.data?.cards)) throw new Error(res.error || (fa ? 'خطا در تولید فلش‌کارت.' : 'Flashcard generation failed.'));
+      const data = res.data;
       const mapped = mapSmartCardsToStore(data.cards, { system: sys, sub, source: 'lumi-ai-auto' }, todayStr).map((c) => ({
         id: uid(),
         ...c,
@@ -235,19 +244,23 @@ export async function executeLumiAiAction(params: AutonomousExecutionParams): Pr
 
     // 3. QUIZ: call /api/ai/generate-quiz and save directly into `questions`
     if (act === 'quiz') {
-      const resp = await fetch('/api/ai/generate-quiz', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          topic: topicText,
-          notes: material.slice(0, 4500),
-          system: sys,
-          count: 6,
-          lang,
-        }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok || !Array.isArray(data?.questions)) throw new Error(data?.error || `HTTP ${resp.status}`);
+      const res = await apiFetchJson<any>(
+        '/api/ai/generate-quiz',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topic: topicText,
+            notes: material.slice(0, 4500),
+            system: sys,
+            count: 6,
+            lang,
+          }),
+        },
+        lang
+      );
+      if (!res.ok || !Array.isArray(res.data?.questions)) throw new Error(res.error || (fa ? 'خطا در تولید آزمون.' : 'Quiz generation failed.'));
+      const data = res.data;
       const mapped = mapSmartQuestionsToStore(data.questions, { system: sys, sub, source: 'lumi-ai-auto' }, todayStr).map((q) => ({
         id: uid(),
         ...q,
@@ -274,17 +287,21 @@ export async function executeLumiAiAction(params: AutonomousExecutionParams): Pr
 
     // 4. MINDMAP: call /api/ai/generate-mindmap and save as structured interactive mindMap note + attached if lesson exists
     if (act === 'mindmap') {
-      const resp = await fetch('/api/ai/generate-mindmap', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          topic: topicText,
-          notes: material.slice(0, 4000),
-          lang,
-        }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok || !data?.mindMap) throw new Error(data?.error || `HTTP ${resp.status}`);
+      const res = await apiFetchJson<any>(
+        '/api/ai/generate-mindmap',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topic: topicText,
+            notes: material.slice(0, 4000),
+            lang,
+          }),
+        },
+        lang
+      );
+      if (!res.ok || !res.data?.mindMap) throw new Error(res.error || (fa ? 'خطا در تولید مایندمپ.' : 'Mind map generation failed.'));
+      const data = res.data;
       const mm = data.mindMap;
       const outlineLines: string[] = [`- **${mm.label || mm.title || topicText}**`];
       for (const b of mm.children || []) {
@@ -325,18 +342,22 @@ export async function executeLumiAiAction(params: AutonomousExecutionParams): Pr
 
     // 5. STUDYPLAN: call /api/ai/chat requesting strict studyplan tasks JSON and auto-insert into `tasks`
     if (act === 'studyplan') {
-      const resp = await fetch('/api/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: `Create a concrete study schedule for today (${todayStr}) and the upcoming days about:\n"${topicText}"\n${material ? `Context:\n${material.slice(0, 2500)}` : ''}\nReply ONLY with a valid JSON object: {"tasks":[{"date":"${todayStr}","title":"...","minutes":30,"priority":"high"}]}.`,
-          system: sys,
-          useWebSearch: false,
-          lang,
-        }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data?.error || `HTTP ${resp.status}`);
+      const res = await apiFetchJson<any>(
+        '/api/ai/chat',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt: `Create a concrete study schedule for today (${todayStr}) and the upcoming days about:\n"${topicText}"\n${material ? `Context:\n${material.slice(0, 2500)}` : ''}\nReply ONLY with a valid JSON object: {"tasks":[{"date":"${todayStr}","title":"...","minutes":30,"priority":"high"}]}.`,
+            system: sys,
+            useWebSearch: false,
+            lang,
+          }),
+        },
+        lang
+      );
+      if (!res.ok || !res.data) throw new Error(res.error || (fa ? 'خطا در ساخت برنامه مطالعه.' : 'Study plan generation failed.'));
+      const data = res.data;
       const json = extractJson(data.text || '');
       const tasks = normalizeStudyPlanTasks(
         json?.tasks ? { tasks: json.tasks } : json?.data?.tasks ? { tasks: json.data.tasks } : { text: data.text || '' },
@@ -387,21 +408,24 @@ export async function executeLumiAiAction(params: AutonomousExecutionParams): Pr
       .filter(Boolean)
       .join('\n\n');
 
-    const resp = await fetch('/api/ai/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        prompt: augmentedPrompt,
-        history,
-        useWebSearch,
-        lang,
-        system: sys,
-      }),
-    });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      // Fallback: if AI key is missing but web search is enabled, perform live web search automatically
-      if (resp.status === 503 && useWebSearch) {
+    const res = await apiFetchJson<any>(
+      '/api/ai/chat',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: augmentedPrompt,
+          history,
+          useWebSearch,
+          lang,
+          system: sys,
+        }),
+      },
+      lang
+    );
+    if (!res.ok || !res.data) {
+      // Fallback: if AI backend or key is missing (e.g. GitHub Pages) but web search is enabled, perform live web search automatically
+      if ((res.noBackend || res.status === 503) && useWebSearch) {
         const webRes = await runServerOrClientWebSearch(topicText);
         if (webRes.sources.length > 0) {
           const md = webRes.sources
@@ -435,8 +459,9 @@ export async function executeLumiAiAction(params: AutonomousExecutionParams): Pr
           };
         }
       }
-      throw new Error(data?.error || `HTTP ${resp.status}`);
+      throw new Error(res.error || (fa ? 'خطا در ارتباط با هوش مصنوعی.' : 'AI request failed.'));
     }
+    const data = res.data;
 
     const replyText = String(data.text || '').trim();
     const sources: LiveSource[] = Array.isArray(data.sources) ? data.sources : [];
@@ -500,8 +525,9 @@ export async function createCardsFromTextOrImage(params: {
   fallbackCards?: Array<{ front: string; back: string }>;
 }): Promise<{ ok: boolean; count: number; mode: 'ai' | 'fallback'; error?: string }> {
   const todayStr = today();
-  try {
-    const resp = await fetch('/api/ai/generate-flashcards', {
+  const res = await apiFetchJson<any>(
+    '/api/ai/generate-flashcards',
+    {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -510,19 +536,17 @@ export async function createCardsFromTextOrImage(params: {
         count: 6,
         lang: params.lang,
       }),
-    });
-    const data = await resp.json().catch(() => ({}));
-    if (resp.ok && Array.isArray(data?.cards) && data.cards.length > 0) {
-      const mapped = mapSmartCardsToStore(data.cards, { system: params.system, sub: params.sub, source: 'lumi-ai-auto' }, todayStr).map((c) => ({
-        id: uid(),
-        ...c,
-      }));
-      await putMany('cards', mapped);
-      addXP(20);
-      return { ok: true, count: mapped.length, mode: 'ai' };
-    }
-  } catch {
-    // fall through to structured text extractor
+    },
+    params.lang
+  );
+  if (res.ok && Array.isArray(res.data?.cards) && res.data.cards.length > 0) {
+    const mapped = mapSmartCardsToStore(res.data.cards, { system: params.system, sub: params.sub, source: 'lumi-ai-auto' }, todayStr).map((c) => ({
+      id: uid(),
+      ...c,
+    }));
+    await putMany('cards', mapped);
+    addXP(20);
+    return { ok: true, count: mapped.length, mode: 'ai' };
   }
 
   const parsedFallback = extractCardsFromMarkdownFallback(params.notes || '');

@@ -21,6 +21,7 @@ import { validateArticleTranslationPayload } from '../lib/curriculumEngine';
 import { runServerOrClientWebSearch } from '../lib/liveWeb';
 import { newSM2 } from '../lib/sm2';
 import { today } from '../lib/util';
+import { apiFetchJson } from '../lib/apiClient';
 import { extractText, kindOf } from '../library/extract';
 
 const ARTICLE_TABS = [
@@ -94,19 +95,23 @@ export default function ArticlesPage() {
         setMsg(fa ? 'نتیجه‌ای از پایگاه‌های زنده یافت نشد؛ عبارت دیگری امتحان کنید.' : 'No live papers found.');
         return;
       }
-      const resp = await fetch('/api/ai/translate-article', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: first.title || topicQuery,
-          url: first.url,
-          text: `${first.title}\n${first.meta || ''}\n${first.snippet || ''}`,
-          useWebSearch: true,
-          lang,
-        }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data?.error || `HTTP ${resp.status}`);
+      const res = await apiFetchJson<any>(
+        '/api/ai/translate-article',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: first.title || topicQuery,
+            url: first.url,
+            text: `${first.title}\n${first.meta || ''}\n${first.snippet || ''}`,
+            useWebSearch: true,
+            lang,
+          }),
+        },
+        lang
+      );
+      if (!res.ok || !res.data) throw new Error(res.error || (fa ? 'خطا در دریافت زنده مقاله روز.' : 'Live paper fetch failed.'));
+      const data = res.data;
       const gen = data.article;
       const newId = uid();
       await put('articles', {
@@ -138,19 +143,23 @@ export default function ArticlesPage() {
     setBusy(true);
     setMsg('');
     try {
-      const resp = await fetch('/api/ai/translate-article', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: title.trim(),
-          url: url.trim(),
-          text: rawText.trim(),
-          useWebSearch: useWeb,
-          lang,
-        }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data?.error || `HTTP ${resp.status}`);
+      const res = await apiFetchJson<any>(
+        '/api/ai/translate-article',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: title.trim(),
+            url: url.trim(),
+            text: rawText.trim(),
+            useWebSearch: useWeb,
+            lang,
+          }),
+        },
+        lang
+      );
+      if (!res.ok || !res.data) throw new Error(res.error || (fa ? 'خطا در ترجمه مقاله.' : 'Article translation failed.'));
+      const data = res.data;
 
       const gen = data.article;
       const newId = uid();
