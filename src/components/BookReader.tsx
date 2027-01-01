@@ -16,6 +16,7 @@ import {
   PenTool,
   Plus,
   RotateCcw,
+  SlidersHorizontal,
   Sparkles,
   StickyNote,
   Trash2,
@@ -219,6 +220,8 @@ interface BookReaderProps {
   onOpenQuiz: () => void;
   onRegenerateMindMap: (topicOverride?: string) => Promise<void>;
   mmBusy?: boolean;
+  onDeepenLesson?: () => Promise<void>;
+  deepenBusy?: boolean;
 }
 
 export function BookReader({
@@ -229,6 +232,8 @@ export function BookReader({
   onOpenQuiz,
   onRegenerateMindMap,
   mmBusy = false,
+  onDeepenLesson,
+  deepenBusy = false,
 }: BookReaderProps) {
   const { t, lang } = useI18n();
   const fa = lang === 'fa';
@@ -337,6 +342,9 @@ export function BookReader({
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
 
   const [showToc, setShowToc] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 960 : false
+  );
   const [toolMode, setToolMode] = useState<ToolMode>('read');
   const [hlColor, setHlColor] = useState<HlColor>('amber');
   const [penKind, setPenKind] = useState<PenKind>('pen');
@@ -640,7 +648,9 @@ export function BookReader({
       >
         <div className="book-page-header">
           <span className="book-running-title" dir="auto">{lesson.title.slice(0, 46)}</span>
-          <span className="book-running-chapter" dir="auto">{page.chapterTitle.slice(0, 32)}</span>
+          {page.chapterTitle !== lesson.title && (
+            <span className="book-running-chapter" dir="auto">{page.chapterTitle.slice(0, 32)}</span>
+          )}
         </div>
 
         <div className="book-page-body" style={{ fontSize: `${fontSize}px` }}>
@@ -707,6 +717,7 @@ export function BookReader({
                 text={page.markdown}
                 highlights={highlights}
                 allowCode={lesson.system === 'programming' || lesson.system === 'ai'}
+                fallbackImage={fallbackLocalImg}
               />
             </>
           )}
@@ -776,38 +787,41 @@ export function BookReader({
       aria-label={lesson.title}
       data-testid="open-book-reader"
     >
-      {/* Slim Top Book Toolbar */}
+      {/* Ultra-Compact Top Book Toolbar */}
       <header className="book-topbar">
         <div className="book-topbar-group">
-          <button type="button" className="book-tb-btn" onClick={onClose} title={fa ? 'بستن کتاب' : 'Close book'}>
-            <X size={16} /> <span>{fa ? 'بستن کتاب' : 'Close'}</span>
+          <button type="button" className="book-tb-btn book-tb-icon-sm" onClick={onClose} title={fa ? 'بستن کتاب' : 'Close book'} aria-label={fa ? 'بستن کتاب' : 'Close book'}>
+            <X size={15} /> <span className="book-hide-sm">{fa ? 'بستن' : 'Close'}</span>
           </button>
           <button
             type="button"
-            className={'book-tb-btn' + (showToc ? ' on' : '')}
+            className={'book-tb-btn book-tb-icon-sm' + (showToc ? ' on' : '')}
             onClick={() => setShowToc((v) => !v)}
+            title={fa ? 'فهرست' : 'Contents'}
+            aria-label={fa ? 'فهرست' : 'Contents'}
           >
-            <List size={15} /> <span>{fa ? 'فهرست' : 'Contents'}</span>
+            <List size={14} /> <span className="book-hide-sm">{fa ? 'فهرست' : 'Contents'}</span>
           </button>
           <button
             type="button"
-            className={'book-tb-btn' + (bookmarkPage === activeStart ? ' bm-on' : '')}
+            className={'book-tb-btn book-tb-icon-sm' + (bookmarkPage === activeStart ? ' bm-on' : '')}
             onClick={toggleBookmark}
             title={fa ? 'نشان‌گذاری صفحه' : 'Bookmark page'}
+            aria-label={fa ? 'نشان‌گذاری صفحه' : 'Bookmark page'}
           >
-            <Bookmark size={15} fill={bookmarkPage === activeStart ? 'currentColor' : 'none'} />
+            <Bookmark size={14} fill={bookmarkPage === activeStart ? 'currentColor' : 'none'} />
           </button>
         </div>
 
         <div className="book-mode-tabs">
           <button type="button" className={'book-mode-tab' + (mode === 'book' ? ' on' : '')} onClick={() => setMode('book')}>
-            <BookOpen size={14} /> {fa ? 'کتاب' : 'Book'}
+            <BookOpen size={13} /> <span>{fa ? 'کتاب' : 'Book'}</span>
           </button>
           <button type="button" className={'book-mode-tab' + (mode === 'mindmap' ? ' on' : '')} onClick={() => setMode('mindmap')}>
-            <GitBranch size={14} /> {fa ? 'مایندمپ' : 'Mind Map'}
+            <GitBranch size={13} /> <span>{fa ? 'مایندمپ' : 'Map'}</span>
           </button>
           <button type="button" className={'book-mode-tab' + (mode === 'cinema' ? ' on' : '')} onClick={() => setMode('cinema')}>
-            <Clapperboard size={14} /> {fa ? 'داستانی' : 'Story'}
+            <Clapperboard size={13} /> <span>{fa ? 'داستانی' : 'Story'}</span>
           </button>
         </div>
 
@@ -817,19 +831,32 @@ export function BookReader({
               <WifiOff size={12} /> <span className="book-hide-sm">{fa ? 'آفلاین' : 'Offline'}</span>
             </span>
           )}
+          {mode === 'book' && (
+            <button
+              type="button"
+              className={'book-tb-btn book-tb-icon-sm' + (toolsOpen || toolMode !== 'read' ? ' on' : '')}
+              onClick={() => setToolsOpen((v) => !v)}
+              title={fa ? 'ابزارهای قلم، هایلایت و فونت' : 'Annotation & font tools'}
+              aria-label={fa ? 'ابزارها' : 'Tools'}
+            >
+              <SlidersHorizontal size={14} /> <span className="book-hide-sm">{fa ? 'ابزار' : 'Tools'}</span>
+            </button>
+          )}
           <button
             type="button"
-            className={'book-tb-btn' + (lesson.done ? ' done' : '')}
+            className={'book-tb-btn book-tb-icon-sm' + (lesson.done ? ' done' : '')}
             onClick={() => {
               const nextDone = !lesson.done;
               put('lessons', { ...lesson, done: nextDone, doneAt: nextDone ? today() : undefined });
             }}
+            title={lesson.done ? (fa ? 'تمام شد' : 'Done') : (fa ? 'تکمیل' : 'Finish')}
+            aria-label={lesson.done ? (fa ? 'تمام شد' : 'Done') : (fa ? 'تکمیل' : 'Finish')}
           >
-            <CheckCircle2 size={15} /> <span className="book-hide-sm">{lesson.done ? (fa ? 'تمام شد' : 'Done') : (fa ? 'تکمیل' : 'Finish')}</span>
+            <CheckCircle2 size={14} /> <span className="book-hide-sm">{lesson.done ? (fa ? 'تمام شد' : 'Done') : (fa ? 'تکمیل' : 'Finish')}</span>
           </button>
           <button
             type="button"
-            className="book-tb-btn"
+            className="book-tb-btn book-tb-icon-sm"
             onClick={() =>
               openAIDock({
                 contextTitle: lesson.title,
@@ -838,6 +865,8 @@ export function BookReader({
                 system: lesson.system,
               })
             }
+            title="AI"
+            aria-label="AI"
           >
             <Sparkles size={14} /> <span className="book-hide-sm">AI</span>
           </button>
@@ -864,8 +893,8 @@ export function BookReader({
         </div>
       </header>
 
-      {/* Secondary Reading & Annotation Tools Bar (only in Book mode) */}
-      {mode === 'book' && (
+      {/* Collapsible Single-Line Annotation Tools Strip (compact, zero wrapping) */}
+      {mode === 'book' && toolsOpen && (
         <div className="book-tools-strip">
           <div className="book-tool-group">
             <button
@@ -970,6 +999,23 @@ export function BookReader({
           )}
 
           <div className="book-tool-group">
+            {onDeepenLesson && (
+              <button
+                type="button"
+                className="book-tool-btn"
+                disabled={deepenBusy}
+                onClick={() => {
+                  onDeepenLesson().then(() => {
+                    toast(fa ? 'درس مفصل‌تر شد ✓' : 'Chapter deepened ✓');
+                  }).catch((err: any) => {
+                    toast(err?.message || (fa ? 'خطا در توسعه درس' : 'Expand failed'));
+                  });
+                }}
+                title={fa ? 'بازنویسی و مفصل‌تر کردن کل درس با هوش مصنوعی' : 'Expand and deepen entire chapter with AI'}
+              >
+                <Sparkles size={14} /> {deepenBusy ? (fa ? 'در حال تکمیل...' : 'Deepening...') : (fa ? 'مفصل‌تر کردن درس (AI)' : 'Deepen (AI)')}
+              </button>
+            )}
             {savedToast && <span className="book-saved-toast">{savedToast}</span>}
             <div className="book-paper-pills">
               {(['ivory', 'sepia', 'night'] as PaperTheme[]).map((th) => (

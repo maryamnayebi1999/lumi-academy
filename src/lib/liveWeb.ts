@@ -170,8 +170,8 @@ export async function askLumiSmart(params: {
       };
     }
 
-    // If server AI is unavailable (static GitHub Pages 404 or 503 key unset), perform live internet search fallback
-    if (useWebSearch) {
+    // If server AI is genuinely unavailable (static GitHub Pages 404 or 503 key unset), perform live internet search fallback
+    if ((res.noBackend || res.status === 503) && useWebSearch) {
       const web = await runServerOrClientWebSearch(prompt);
       if (web.sources.length > 0) {
         const header = fa
@@ -185,7 +185,7 @@ export async function askLumiSmart(params: {
         };
       }
     }
-    throw new Error(res.noBackend ? aiUnavailableMessage(lang) : res.error || aiUnavailableMessage(lang));
+    throw new Error(res.error || aiUnavailableMessage(lang));
   } catch (err: any) {
     if (useWebSearch) {
       const web = await runServerOrClientWebSearch(prompt);

@@ -140,6 +140,7 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
   const [aiTopic, setAiTopic] = useState('');
   const [aiWeb, setAiWeb] = useState(true);
   const [aiBusy, setAiBusy] = useState(false);
+  const [deepenBusy, setDeepenBusy] = useState(false);
   const [aiErr, setAiErr] = useState('');
   const [mmBusy, setMmBusy] = useState(false);
   const [showBuilder, setShowBuilder] = useState(false);
@@ -259,6 +260,36 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
     }
   };
 
+  const deepenLesson = async (lesson: any) => {
+    if (deepenBusy) return;
+    setDeepenBusy(true);
+    setAiErr('');
+    try {
+      const res = await apiFetchJson<any>(
+        '/api/ai/expand-lesson',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: lesson.title,
+            content: lesson.content || '',
+            system: lesson.system || system,
+            lang,
+          }),
+        },
+        lang
+      );
+      if (!res.ok || !res.data?.content) throw new Error(res.error || (fa ? 'خطا در توسعه درس.' : 'Failed to expand lesson.'));
+      await put('lessons', {
+        ...lesson,
+        content: res.data.content,
+        durationMin: Math.max(Number(lesson.durationMin) || 35, Number(res.data.durationMin) || 45),
+      });
+    } finally {
+      setDeepenBusy(false);
+    }
+  };
+
   const v = all.find((l: any) => l.id === viewId);
   useEffect(() => {
     if (viewId && !v) setViewId(null);
@@ -287,6 +318,8 @@ function Lessons({ system, sub, onOpenQuiz }: { system: string; sub: string; onO
         }}
         onRegenerateMindMap={(topic) => regenerateMindMap(v, topic)}
         mmBusy={mmBusy}
+        onDeepenLesson={() => deepenLesson(v)}
+        deepenBusy={deepenBusy}
       />
     );
   }

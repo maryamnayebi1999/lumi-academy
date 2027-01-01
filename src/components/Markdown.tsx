@@ -66,21 +66,30 @@ function inline(t: string, highlights: TextHighlight[] = []): ReactNode[] {
   return out;
 }
 
-function MdFigure({ src, alt }: { src: string; alt: string }) {
+function MdFigure({ src, alt, fallbackSrc }: { src: string; alt: string; fallbackSrc?: string }) {
+  const [useFallback, setUseFallback] = useState(false);
   const [failed, setFailed] = useState(false);
+  const activeSrc = useFallback && fallbackSrc ? fallbackSrc : src;
+
   return (
     <figure className="md-figure">
-      {!failed ? (
+      {!failed && activeSrc ? (
         <img
-          src={src}
+          src={activeSrc}
           alt={alt || 'Lesson illustration'}
           referrerPolicy="no-referrer"
           loading="lazy"
-          onError={() => setFailed(true)}
+          onError={() => {
+            if (!useFallback && fallbackSrc && fallbackSrc !== src) {
+              setUseFallback(true);
+            } else {
+              setFailed(true);
+            }
+          }}
         />
       ) : (
         <div className="md-figure-fallback">
-          <span>✦ {alt || 'تصویر علمی درس'}</span>
+          <span dir="auto">✦ {alt || 'تصویر علمی درس'}</span>
         </div>
       )}
       {alt && <figcaption dir="auto">{alt}</figcaption>}
@@ -88,7 +97,17 @@ function MdFigure({ src, alt }: { src: string; alt: string }) {
   );
 }
 
-export function Markdown({ text, highlights = [], allowCode = false }: { text: string; highlights?: TextHighlight[]; allowCode?: boolean }) {
+export function Markdown({
+  text,
+  highlights = [],
+  allowCode = false,
+  fallbackImage,
+}: {
+  text: string;
+  highlights?: TextHighlight[];
+  allowCode?: boolean;
+  fallbackImage?: string;
+}) {
   const safeText = stripLeakedCodeOrJson(text || '', { allowCode });
   const lines = safeText.replace(/\r/g, '').split('\n');
   const out: ReactNode[] = [];
@@ -108,7 +127,7 @@ export function Markdown({ text, highlights = [], allowCode = false }: { text: s
       } else if (lang === 'diagram') {
         out.push(<DiagramBlock key={k++} raw={blockText} />);
       } else if (lang === 'markdown' || lang === 'md') {
-        out.push(<Markdown key={k++} text={blockText} highlights={highlights} allowCode={allowCode} />);
+        out.push(<Markdown key={k++} text={blockText} highlights={highlights} allowCode={allowCode} fallbackImage={fallbackImage} />);
       } else if (lang === 'json' && !allowCode) {
         // Never render leaked raw JSON blobs inside clinical lessons
         continue;
@@ -119,7 +138,7 @@ export function Markdown({ text, highlights = [], allowCode = false }: { text: s
     }
     const imgMatch = /^!\[([^\]]*)\]\(([^)\s]+)\)\s*$/.exec(l.trim());
     if (imgMatch) {
-      out.push(<MdFigure key={k++} alt={imgMatch[1]} src={imgMatch[2]} />);
+      out.push(<MdFigure key={k++} alt={imgMatch[1]} src={imgMatch[2]} fallbackSrc={fallbackImage} />);
       i++;
       continue;
     }

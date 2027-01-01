@@ -1,17 +1,11 @@
-const rawBase =
-  typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL
-    ? String(import.meta.env.VITE_API_BASE_URL).trim().replace(/\/+$/, '')
-    : '';
-
 export function apiUrl(path: string): string {
-  const cleanPath = path.startsWith('/') ? path : `/${path}`;
-  return rawBase ? `${rawBase}${cleanPath}` : cleanPath;
+  return path.startsWith('/') ? path : `/${path}`;
 }
 
 export function aiUnavailableMessage(lang: 'fa' | 'en' = 'fa'): string {
   return lang === 'fa'
-    ? 'سرور هوش مصنوعی (Gemini) روی میزبانی استاتیک گیت‌هاب در دسترس نیست. می‌توانید از نسخه آنلاین AI Studio استفاده کنید، یا از بخش «جستجوی زنده علمی / پل هوش مصنوعی خارجی» استفاده نمایید (یا در صورت داشتن سرور بک‌اند، مقدار VITE_API_BASE_URL را هنگام بیلد تنظیم کنید).'
-    : 'The server-side Gemini AI backend is unavailable on static hosting (such as GitHub Pages). Use the hosted AI Studio app, use Live Scientific Web Search / External AI Bridge, or set VITE_API_BASE_URL during build to connect a deployed backend.';
+    ? 'هوش مصنوعی فقط روی سرور AI Studio اجرا می‌شود و روی نسخه استاتیک گیت‌هاب فعال نیست. برای استفاده از هوش مصنوعی، نسخه AI Studio را باز کنید.'
+    : 'AI runs exclusively on the AI Studio server and is disabled on static GitHub hosting. Open the AI Studio app to use AI features.';
 }
 
 export interface ApiJsonResult<T = any> {
@@ -20,6 +14,10 @@ export interface ApiJsonResult<T = any> {
   data: T | null;
   noBackend: boolean;
   error?: string;
+}
+
+function isStaticGithubHost(): boolean {
+  return typeof window !== 'undefined' && /github\.io$/i.test(window.location.hostname || '');
 }
 
 export async function apiFetchJson<T = any>(
@@ -32,14 +30,26 @@ export async function apiFetchJson<T = any>(
     const ct = resp.headers.get('content-type') || '';
     const isJson = ct.includes('application/json');
 
-    // On GitHub Pages / static hosts, missing /api/* routes return 404/405 or HTML (index.html)
+    // On GitHub Pages / static hosts, missing /api/* routes return 404/405 or HTTP 200 HTML (index.html)
     if (!isJson) {
+      if (resp.status === 404 || resp.status === 405 || resp.status === 200 || isStaticGithubHost()) {
+        return {
+          ok: false,
+          status: resp.status,
+          data: null,
+          noBackend: true,
+          error: aiUnavailableMessage(lang),
+        };
+      }
       return {
         ok: false,
         status: resp.status,
         data: null,
-        noBackend: true,
-        error: aiUnavailableMessage(lang),
+        noBackend: false,
+        error:
+          lang === 'fa'
+            ? `پاسخ‌گویی سرور هوش مصنوعی موقتاً زمان‌بر شد یا خطای موقت داد (کد ${resp.status}). لطفاً دوباره تلاش کنید.`
+            : `The AI server timed out or returned a temporary error (HTTP ${resp.status}). Please retry.`,
       };
     }
 
@@ -58,12 +68,17 @@ export async function apiFetchJson<T = any>(
 
     return { ok: true, status: resp.status, data, noBackend: false };
   } catch (err: any) {
+    const onGithub = isStaticGithubHost();
     return {
       ok: false,
       status: 0,
       data: null,
-      noBackend: true,
-      error: aiUnavailableMessage(lang) || err?.message,
+      noBackend: onGithub,
+      error: onGithub
+        ? aiUnavailableMessage(lang)
+        : lang === 'fa'
+        ? 'ارتباط با سرور هوش مصنوعی قطع شد یا زمان پاسخ به پایان رسید. لطفاً دوباره تلاش کنید.'
+        : err?.message || 'Connection to the AI server timed out or was interrupted. Please retry.',
     };
   }
 }

@@ -19,7 +19,7 @@ if (import.meta.env.PROD) {
       window.dispatchEvent(new Event('lumi-offline-ready'));
     },
     onNeedRefresh() {
-      // autoUpdate handles activation seamlessly; no destructive reload loop
+      // No automatic cache purge or forced reload
     },
   });
 } else if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
